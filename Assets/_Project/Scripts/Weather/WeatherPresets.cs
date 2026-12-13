@@ -27,7 +27,7 @@ namespace WeatherStreet.Weather
         {
             return new[]
             {
-                new WeatherPreset("① 晴 · 正午",
+                new WeatherPreset("① 晴 · 清晨",
                     new WeatherState { rain = 0f,   wetness = 0f,   fog = 0.02f, cloud = 0.10f, neon = 0f,   wind = 0.20f, hour = 12.0f }),
 
                 new WeatherPreset("② 阴 · 黄昏",

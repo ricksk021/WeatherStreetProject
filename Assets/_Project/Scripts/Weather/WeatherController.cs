@@ -213,9 +213,32 @@ namespace WeatherStreet.Weather
                 sun.intensity = d.sunIntensity * (1f + m_Flash * 8f);
             }
 
-            // ---- 天空盒曝光（程序化天空的亮度随日夜变化）----
-            if (RenderSettings.skybox != null && RenderSettings.skybox.HasProperty("_Exposure"))
-                RenderSettings.skybox.SetFloat("_Exposure", d.skyExposure);
+            // ---- 天空：驱动风格化穹顶（Phase 2 · 2.1）----
+            var sky = RenderSettings.skybox;
+            if (sky != null)
+            {
+                if (sky.HasProperty("_Exposure"))
+                    sky.SetFloat("_Exposure", d.skyExposure);
+
+                if (sky.HasProperty("_ZenithColor"))
+                {
+                    // 天顶/地平线的亮度必须随白昼缩放：
+                    // 正午环境光本身就有 0.5~0.7，再乘个固定系数会超过 1.0，
+                    // 经过 tonemap 就变成一片纯白（模式 1 的"恐怖白光"就是这么来的）。
+                    // 夜里保持较大系数（美术上需要天空有点亮度），正午压到很低。
+                    float skyScale = Mathf.Lerp(1.70f, 0.45f, d.dayFactor);
+
+                    sky.SetColor("_ZenithColor", d.ambientSky * skyScale);
+                    sky.SetColor("_HorizonColor", d.fogColor * Mathf.Lerp(1.0f, 0.75f, d.dayFactor));
+                    sky.SetColor("_GroundColor", d.ambientGround * 0.5f);
+                    // 辉光颜色偏洋红（赛博朋克主色），只掺一点青避免单调
+                    sky.SetColor("_GlowColor",
+                                 new Color(0.95f, 0.30f, 0.62f) * 0.85f + new Color(0.15f, 0.55f, 0.75f) * 0.15f);
+                    // 白天不该有光污染辉光
+                    sky.SetFloat("_GlowIntensity", (0.10f + d.neonBoost * 1.30f) * Mathf.Lerp(1.0f, 0.25f, d.dayFactor));
+                    sky.SetFloat("_Haze", 0.30f + m_Current.fog * 0.6f);
+                }
+            }
 
             // ---- Unity 环境光：让 URP Lit 的建筑/灯杆也跟着日夜变 ----
             // 改 ambient 会触发球谐重算，所以限流到 4Hz

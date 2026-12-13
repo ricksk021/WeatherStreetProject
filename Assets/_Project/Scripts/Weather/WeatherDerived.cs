@@ -91,9 +91,11 @@ namespace WeatherStreet.Weather
             d.ambientGround = Color.Lerp(nightGround, dayGround, day) + neonSpill * 0.6f;
 
             // ---------------------------------------------------------------
-            // 4. 雾：密度用幂次映射，让低端（晴天）更干净、高端更极端
+            // 4. 雾：密度用幂次映射，让低端（晴天）更干净、高端更极端。
+            //    低端下限抬到 0.0045/m（可见度约 200 m）—— 计划书 §4.7 要求"常驻轻霾"：
+            //    即使晴天也要有霾，否则画面会显得"太干净"，和赛博朋克的气质冲突。
             // ---------------------------------------------------------------
-            d.fogDensity = Mathf.Lerp(0.0012f, 0.050f, Mathf.Pow(Mathf.Clamp01(s.fog), 1.25f));
+            d.fogDensity = Mathf.Lerp(0.0045f, 0.050f, Mathf.Pow(Mathf.Clamp01(s.fog), 1.25f));
             d.fogFalloff = Mathf.Lerp(0.020f, 0.180f, s.fog);
             d.fogInscatter = Mathf.Lerp(0.10f, 1.00f, s.fog);
 

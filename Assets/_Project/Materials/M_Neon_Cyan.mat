@@ -27,7 +27,7 @@ Material:
     m_Floats:
     - _FlickerAmount: 0.15
     - _FlickerSpeed: 11
-    - _Intensity: 4.5
+    - _Intensity: 2.2
     - _Seed: 1.7
     m_Colors:
     - _BaseColor: {r: 0.15, g: 0.82, b: 1, a: 1}

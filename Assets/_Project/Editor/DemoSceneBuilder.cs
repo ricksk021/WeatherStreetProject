@@ -68,8 +68,27 @@ namespace WeatherStreet.EditorTools
 
             // 关掉 Unity 自带的雾：我们用自己的全屏雾 pass，避免两套雾叠加
             RenderSettings.fog = false;
-            var skybox = AssetDatabase.GetBuiltinExtraResource<Material>("Default-Skybox.mat");
-            if (skybox != null) RenderSettings.skybox = skybox;
+
+            // ================= 风格化穹顶天空（Phase 2 · 2.1）=================
+            // 这里只给初始值；运行时的颜色由 WeatherController 按天气派生量每帧推送。
+            Shader skyShader = Shader.Find("WeatherStreet/StylizedSky");
+            if (skyShader == null)
+            {
+                Debug.LogWarning("[WeatherStreet] 找不到 WeatherStreet/StylizedSky，天空保持默认。");
+            }
+            else
+            {
+                var skyMat = CreateMaterialAsset("M_Sky", skyShader);
+                skyMat.SetColor("_ZenithColor", new Color(0.020f, 0.025f, 0.045f));
+                skyMat.SetColor("_HorizonColor", new Color(0.100f, 0.080f, 0.120f));
+                skyMat.SetColor("_GroundColor", new Color(0.010f, 0.010f, 0.015f));
+                skyMat.SetColor("_GlowColor", new Color(0.950f, 0.350f, 0.550f));
+                skyMat.SetFloat("_GlowIntensity", 0.80f);
+                skyMat.SetFloat("_Haze", 0.50f);
+                skyMat.SetFloat("_Exposure", 1.00f);
+                EditorUtility.SetDirty(skyMat);
+                RenderSettings.skybox = skyMat;
+            }
 
             var root = new GameObject("WeatherStreet_Demo");
 
@@ -92,10 +111,10 @@ namespace WeatherStreet.EditorTools
             Material buildingMat = MakeLitMaterial("M_Building", litShader, new Color(0.14f, 0.14f, 0.155f), 0.25f);
             Material buildingMat2 = MakeLitMaterial("M_Building2", litShader, new Color(0.20f, 0.19f, 0.19f), 0.2f);
             Material poleMat = MakeLitMaterial("M_Metal", litShader, new Color(0.055f, 0.055f, 0.06f), 0.65f);
-            Material lampMat = MakeEmissiveMaterial("M_LampHead", litShader, new Color(1.0f, 0.82f, 0.55f), 6f);
-            Material neonPink = MakeNeonMaterial("M_Neon_Pink", neonShader, new Color(1.0f, 0.16f, 0.62f), 5.0f, 0.3f);
-            Material neonCyan = MakeNeonMaterial("M_Neon_Cyan", neonShader, new Color(0.15f, 0.82f, 1.0f), 4.5f, 1.7f);
-            Material neonAmber = MakeNeonMaterial("M_Neon_Amber", neonShader, new Color(1.0f, 0.55f, 0.10f), 4.0f, 3.1f);
+            Material lampMat = MakeEmissiveMaterial("M_LampHead", litShader, new Color(1.0f, 0.82f, 0.55f), 3.0f);
+            Material neonPink = MakeNeonMaterial("M_Neon_Pink", neonShader, new Color(1.0f, 0.16f, 0.62f), 2.4f, 0.3f);
+            Material neonCyan = MakeNeonMaterial("M_Neon_Cyan", neonShader, new Color(0.15f, 0.82f, 1.0f), 2.2f, 1.7f);
+            Material neonAmber = MakeNeonMaterial("M_Neon_Amber", neonShader, new Color(1.0f, 0.55f, 0.10f), 2.0f, 3.1f);
 
             // ================= 路面 =================
             const float roadWidth = 12f;
@@ -121,8 +140,8 @@ namespace WeatherStreet.EditorTools
             // 全部逻辑在 StreetGenerator：天际线噪声包络 + 模块拼接 10 条规则
             // + 招牌密度函数 + 第二排补洞 + 两端封口与跨街天桥。
             Material corniceMat = MakeLitMaterial("M_Cornice", litShader, new Color(0.10f, 0.10f, 0.12f), 0.35f);
-            Material windowWarm = MakeEmissiveMaterial("M_Window_Warm", litShader, new Color(1.00f, 0.72f, 0.42f), 2.6f);
-            Material windowCool = MakeEmissiveMaterial("M_Window_Cool", litShader, new Color(0.45f, 0.85f, 1.00f), 2.0f);
+            Material windowWarm = MakeEmissiveMaterial("M_Window_Warm", litShader, new Color(1.00f, 0.72f, 0.42f), 1.8f);
+            Material windowCool = MakeEmissiveMaterial("M_Window_Cool", litShader, new Color(0.45f, 0.85f, 1.00f), 1.4f);
 
             var streetSettings = new StreetGenerator.Settings
             {
@@ -234,7 +253,9 @@ namespace WeatherStreet.EditorTools
 
             var camData = cam.GetUniversalAdditionalCameraData();
             camData.renderPostProcessing = true;
-            camData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+            // 用 SMAA 而不是 FXAA：远处只有 1~2 像素的自发光路灯，FXAA 会随亚像素位置
+            // 反复把它抹掉/保留，表现为"远处路灯忽明忽暗"；SMAA 对细小高光稳定得多。
+            camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
 
             var fpCamera = camGO.AddComponent<FirstPersonCamera>();
             fpCamera.follow = player.transform;
@@ -324,11 +345,9 @@ namespace WeatherStreet.EditorTools
             profile.name = "DemoVolumeProfile";
             AssetDatabase.CreateAsset(profile, profilePath);
 
-            var bloom = profile.Add<Bloom>(true);
-            bloom.threshold.Override(0.85f);
-            bloom.intensity.Override(1.15f);
-            bloom.scatter.Override(0.72f);
-            bloom.highQualityFiltering.Override(true);
+            // 注意：这里**不再添加 URP 自带的 Bloom**（Phase 2 · 2.2 改用自写的 StylizedBloomFeature）。
+            // 两套 Bloom 同时开会导致双重泛光、画面糊掉。
+            // 自写 Bloom 需要手动挂一次：选中 URP Renderer Data → Add Renderer Feature → Weather Stylized Bloom。
 
             var colorAdjust = profile.Add<ColorAdjustments>(true);
             colorAdjust.postExposure.Override(0f);

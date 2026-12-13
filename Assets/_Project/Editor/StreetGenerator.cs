@@ -246,9 +246,16 @@ namespace WeatherStreet.EditorTools
                 }
             }
 
-            // 招牌：密度函数（R7）+ 垂直分带（§5.2.7）—— 低带最密、中带更大、高带屋顶广告牌
+            // 招牌：密度函数（R7）+ 垂直分带（§5.2.7）。
+            // 高度用"游标"分配：同一条立面通道上的招牌依次向上排，
+            // 不再各自随机 —— 否则两块招牌会随机到同一位置互相穿插。
             int signCount = SignCount(centerZ, s, rng);
             Material lastSign = null;
+            float horizY = 5.2f;        // 低带横招的下一个可用高度
+            float vertBottom = 5.8f;    // 竖招通道的下一个可用底部
+            float midY = 12.6f;         // 中带的下一个可用高度
+            float roofY = top + s.cornice + 1.7f;   // 屋顶广告牌（每栋最多一块，用 -1 标记已用）
+
             for (int k = 0; k < signCount; k++)
             {
                 Material mat = PickNeon(m, rng, lastSign);
@@ -259,35 +266,48 @@ namespace WeatherStreet.EditorTools
 
                 if (roll < 0.55f)
                 {
-                    // 低带 5–12 m：招牌森林（现状密度），竖招与横招各半
-                    float y = Mathf.Lerp(5f, 12f, (float)rng.NextDouble());
-                    bool vertical = rng.NextDouble() < 0.5;
-                    if (vertical)
+                    // 低带 5–12 m：招牌森林
+                    if (rng.NextDouble() < 0.5)
+                    {
+                        float sh = Mathf.Lerp(3f, 5f, (float)rng.NextDouble());
+                        float y = vertBottom + sh * 0.5f;
+                        if (y + sh * 0.5f > top - 0.5f) continue;      // 这栋楼放不下了
                         AddBox(tower.transform, "SignV",
                                new Vector3(-side * (s.depth * 0.5f + 0.55f), y, oz),
-                               new Vector3(1.0f, Mathf.Lerp(3f, 6f, (float)rng.NextDouble()), 0.85f), mat, false);
+                               new Vector3(1.0f, sh, 0.85f), mat, false);
+                        vertBottom = y + sh * 0.5f + 0.9f;
+                        stats.signs++;
+                    }
                     else
+                    {
+                        if (horizY > top - 1.2f) continue;
                         AddBox(tower.transform, "SignH",
-                               new Vector3(-side * (s.depth * 0.5f + 0.16f), y, oz),
+                               new Vector3(-side * (s.depth * 0.5f + 0.16f), horizY, oz),
                                new Vector3(0.3f, 1.1f, Mathf.Lerp(2f, 5f, (float)rng.NextDouble())), mat, false);
+                        horizY += 1.6f;
+                        stats.signs++;
+                    }
                 }
                 else if (roll < 0.85f)
                 {
-                    // 中带 12–25 m：更大、更稀疏（抬头时的主要内容）
-                    float y = Mathf.Lerp(12f, Mathf.Max(13f, Mathf.Min(25f, top - 1f)), (float)rng.NextDouble());
+                    // 中带 12–25 m：更大更稀疏
+                    if (midY > Mathf.Min(25f, top - 1.5f)) continue;
                     AddBox(tower.transform, "SignMid",
-                           new Vector3(-side * (s.depth * 0.5f + 0.30f), y, oz * 0.6f),
+                           new Vector3(-side * (s.depth * 0.5f + 0.30f), midY, oz * 0.6f),
                            new Vector3(0.35f, 1.6f, Mathf.Lerp(3f, 7f, (float)rng.NextDouble())), mat, false);
+                    midY += 2.4f;
+                    stats.signs++;
                 }
                 else
                 {
-                    // 高带：屋顶广告牌，压在檐口上方正对街道 —— 专门用来填"抬头空旷"
-                    float by = top + s.cornice + 1.7f;
+                    // 高带：屋顶广告牌，每栋最多一块
+                    if (roofY < 0f) continue;
                     AddBox(tower.transform, "SignRoof",
-                           new Vector3(-side * (s.depth * 0.5f + 0.25f), by, 0f),
+                           new Vector3(-side * (s.depth * 0.5f + 0.25f), roofY, 0f),
                            new Vector3(0.4f, 3.2f, Mathf.Min(w * 0.8f, 8f)), mat, false);
+                    roofY = -1f;
+                    stats.signs++;
                 }
-                stats.signs++;
             }
 
             // 第二排盒楼（§5.2.6 手段 A）：补视线空洞，但给几处亮窗与天线，避免远处是"死板"
