@@ -22,6 +22,14 @@ namespace WeatherStreet.EditorTools
         const string LampsRootName = "StreetLamps";
         const string GlowName = "Glow";
 
+        /// <summary>
+        /// 光晕中心相对灯头中心的偏移（米，向下）。
+        /// 必须偏出去：光晕面片如果和灯头同心，会被灯头盒子挡住（60 m 处灯头约 3.7 像素、
+        /// 光晕 6 像素，几乎全被遮住），等于没起作用 —— 上一版就是这样失效的。
+        /// 往下挪一点，读起来也正好是「灯光从灯罩下缘洒出来」。
+        /// </summary>
+        const float GlowOffsetY = -0.15f;
+
         /// <summary>取/建路灯光晕材质，并把参数显式写一遍（改 shader 默认值不会更新已存在的材质）。</summary>
         public static Material EnsureMaterial()
         {
@@ -42,7 +50,7 @@ namespace WeatherStreet.EditorTools
             }
 
             mat.SetColor("_Color", new Color(1.0f, 0.80f, 0.55f));
-            mat.SetFloat("_Intensity", 3.0f);
+            mat.SetFloat("_Intensity", 1.2f);
             mat.SetFloat("_Fade", 1f);
             EditorUtility.SetDirty(mat);
             return mat;
@@ -71,14 +79,19 @@ namespace WeatherStreet.EditorTools
                 var mr = glow.GetComponent<MeshRenderer>();
                 mr.shadowCastingMode = ShadowCastingMode.Off;
                 mr.receiveShadows = false;
-
-                if (glow.GetComponent<LampGlow>() == null) glow.AddComponent<LampGlow>();
             }
 
             glow.GetComponent<MeshRenderer>().sharedMaterial = material;
-            glow.transform.localPosition = localPos;
+
+            // 偏到灯头下方：和灯头同心会被灯头挡住，等于没生效（详见 GlowOffsetY）
+            glow.transform.localPosition = localPos + new Vector3(0f, GlowOffsetY, 0f);
             glow.transform.localScale = Vector3.one;   // 运行时由 LampGlow 按距离改写
             glow.layer = lampRoot.gameObject.layer;
+
+            // 像素数/淡出距离等参数都是 LampGlow 里的 const，不需要往组件上写 ——
+            // 也就不存在"场景里的旧实例还在用旧参数"这个问题。
+            if (glow.GetComponent<LampGlow>() == null) glow.AddComponent<LampGlow>();
+
             return glow;
         }
 

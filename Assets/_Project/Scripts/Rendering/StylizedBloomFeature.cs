@@ -24,16 +24,17 @@ namespace WeatherStreet.Rendering
         [Tooltip("留空自动 Shader.Find(\"WeatherStreet/StylizedBloom\")")]
         public Shader bloomShader;
 
-        [Header("参数")]
-        [Tooltip("亮度阈值：HDR 自发光通常在 3~8，低于这个值不该泛光")]
-        [Range(0f, 12f)] public float threshold = 4.0f;
+        [Header("参数（计划书 §4.8：阈值 0.8~1.0，强度 1.0~1.5）")]
+        [Tooltip("亮度阈值：低于它的像素不泛光。0.9 配合下面的 knee，薄霓虹管（屏幕上 1~2 像素）才会起光晕")]
+        [Range(0f, 12f)] public float threshold = 0.9f;
+        [Tooltip("软膝宽度：阈值附近平滑过渡。注意它是「亚像素亮点还能泛光」的唯一通道 —— 调小可以显著减少闪烁")]
         [Range(0f, 1f)] public float knee = 0.5f;
-        [Tooltip("合成强度：加法合成，0.1 左右就比较克制了")]
-        [Range(0f, 4f)] public float intensity = 0.10f;
+        [Tooltip("合成强度：加法合成，1.1 是当前定稿观感（对应计划书 §4.8 的 1.0~1.5）")]
+        [Range(0f, 4f)] public float intensity = 1.1f;
         [Tooltip("金字塔层数：层数越多半径越大、越糊")]
         [Range(1, 7)] public int iterations = 3;
-        [Tooltip("高光上限，防止单个超亮像素把整屏糊白")]
-        [Range(1f, 300f)] public float clampHighlights = 8f;
+        [Tooltip("高光上限：防止单个超亮像素把整屏糊白。当前场景自发光最高 3.0，所以 60 实际不生效")]
+        [Range(1f, 300f)] public float clampHighlights = 60f;
 
         public RenderPassEvent renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing;
 
