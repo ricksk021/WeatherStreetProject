@@ -1,0 +1,528 @@
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using WeatherStreet.Character;
+using WeatherStreet.Debugging;
+using WeatherStreet.Rendering;
+using WeatherStreet.Weather;
+
+namespace WeatherStreet.EditorTools
+{
+    /// <summary>
+    /// 一键生成演示场景：整条街都是代码搭出来的灰盒（greybox），零素材依赖，
+    /// 打开工程就能跑、能看，换成正式模型时只替换几何体即可。
+    ///
+    /// 为什么这么设计：三周的大作业里，最容易被"找素材/搭场景"吃掉一半时间。
+    /// 先用代码生成一个能看、能调参、能录屏的灰盒世界，把渲染管线打通，
+    /// 之后所有时间都可以花在 shader 上 —— 这是这个骨架最重要的价值。
+    /// </summary>
+    public static class DemoSceneBuilder
+    {
+        const string ProjectFolder = "Assets/_Project";
+        const string MaterialFolder = ProjectFolder + "/Materials";
+        const string SceneFolder = ProjectFolder + "/Scenes";
+        const string ScenePath = SceneFolder + "/Demo.unity";
+
+        [MenuItem("Tools/WeatherStreet/① 一键搭建演示场景（灰盒街道）", priority = 1)]
+        public static void BuildDemoScene()
+        {
+            if (GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset == null)
+            {
+                EditorUtility.DisplayDialog("还没切换到 URP",
+                    "这个工程当前的渲染管线不是 URP（Universal Render Pipeline）。\n\n" +
+                    "请先：Edit > Project Settings > Graphics > Scriptable Render Pipeline Settings 里选一个 URP Asset；\n" +
+                    "或者直接用 Unity Hub 的「3D (URP)」模板新建工程再把 Assets/_Project 拷进去。", "知道了");
+                return;
+            }
+
+            if (!EditorUtility.DisplayDialog("重建演示场景",
+                    "会在当前打开的工程里新建一个场景，并覆盖：\n" + ScenePath +
+                    "\n\n场景里所有物体都是脚本生成的，重复执行会重建一遍。继续？", "开始", "取消"))
+                return;
+
+            EnsureFolder(MaterialFolder);
+            EnsureFolder(SceneFolder);
+
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // 关掉 Unity 自带的雾：我们用自己的全屏雾 pass，避免两套雾叠加
+            RenderSettings.fog = false;
+            var skybox = AssetDatabase.GetBuiltinExtraResource<Material>("Default-Skybox.mat");
+            if (skybox != null) RenderSettings.skybox = skybox;
+
+            var root = new GameObject("WeatherStreet_Demo");
+
+            // ================= 材质 =================
+            Shader wetShader = Shader.Find("WeatherStreet/WetSurface");
+            Shader neonShader = Shader.Find("WeatherStreet/NeonSign");
+            Shader litShader = Shader.Find("Universal Render Pipeline/Lit");
+
+            if (wetShader == null || neonShader == null)
+            {
+                Debug.LogError("[WeatherStreet] 找不到 WeatherStreet/WetSurface 或 WeatherStreet/NeonSign 这两个 shader，" +
+                               "请确认 Assets/_Project/Shaders 下的 .shader 文件已导入且没有编译错误。");
+                return;
+            }
+
+            Material roadMat = MakeWetMaterial("M_Road_Wet", wetShader,
+                new Color(0.095f, 0.095f, 0.105f), 0.10f, 0.94f, 0.30f);
+            Material sidewalkMat = MakeWetMaterial("M_Sidewalk_Wet", wetShader,
+                new Color(0.28f, 0.28f, 0.30f), 0.16f, 0.86f, 0.20f);
+            Material buildingMat = MakeLitMaterial("M_Building", litShader, new Color(0.14f, 0.14f, 0.155f), 0.25f);
+            Material buildingMat2 = MakeLitMaterial("M_Building2", litShader, new Color(0.20f, 0.19f, 0.19f), 0.2f);
+            Material poleMat = MakeLitMaterial("M_Metal", litShader, new Color(0.055f, 0.055f, 0.06f), 0.65f);
+            Material lampMat = MakeEmissiveMaterial("M_LampHead", litShader, new Color(1.0f, 0.82f, 0.55f), 6f);
+            Material neonPink = MakeNeonMaterial("M_Neon_Pink", neonShader, new Color(1.0f, 0.16f, 0.62f), 5.0f, 0.3f);
+            Material neonCyan = MakeNeonMaterial("M_Neon_Cyan", neonShader, new Color(0.15f, 0.82f, 1.0f), 4.5f, 1.7f);
+            Material neonAmber = MakeNeonMaterial("M_Neon_Amber", neonShader, new Color(1.0f, 0.55f, 0.10f), 4.0f, 3.1f);
+            Material[] neonMats = { neonPink, neonCyan, neonAmber };
+
+            // ================= 路面 =================
+            const float roadWidth = 12f;
+            const float streetLength = 90f;
+
+            var road = Box(root.transform, "Road", new Vector3(0f, -0.1f, 0f),
+                           new Vector3(roadWidth, 0.2f, streetLength), roadMat);
+            road.isStatic = true;
+
+            // 人行道
+            Box(root.transform, "Sidewalk_L", new Vector3(-(roadWidth * 0.5f + 1.6f), 0.06f, 0f),
+                new Vector3(3.2f, 0.28f, streetLength), sidewalkMat).isStatic = true;
+            Box(root.transform, "Sidewalk_R", new Vector3(roadWidth * 0.5f + 1.6f, 0.06f, 0f),
+                new Vector3(3.2f, 0.28f, streetLength), sidewalkMat).isStatic = true;
+
+            // 路缘石
+            Box(root.transform, "Curb_L", new Vector3(-(roadWidth * 0.5f + 0.1f), 0.11f, 0f),
+                new Vector3(0.2f, 0.34f, streetLength), sidewalkMat).isStatic = true;
+            Box(root.transform, "Curb_R", new Vector3(roadWidth * 0.5f + 0.1f, 0.11f, 0f),
+                new Vector3(0.2f, 0.34f, streetLength), sidewalkMat).isStatic = true;
+
+            // ================= 两侧建筑 =================
+            var buildingsRoot = new GameObject("Buildings").transform;
+            buildingsRoot.SetParent(root.transform, false);
+
+            var rng = new System.Random(20241212);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side * (roadWidth * 0.5f + 3.2f + 4.0f);
+                float z = -streetLength * 0.5f + 2f;
+                int index = 0;
+
+                while (z < streetLength * 0.5f - 2f)
+                {
+                    float depth = 8f + (float)rng.NextDouble() * 6f;
+                    float height = 9f + (float)rng.NextDouble() * 22f;
+                    float width = 7f + (float)rng.NextDouble() * 6f;
+                    float centerZ = z + depth * 0.5f;
+
+                    var mat = (index % 3 == 0) ? buildingMat2 : buildingMat;
+                    Box(buildingsRoot, $"Building_{side}_{index}",
+                        new Vector3(x, height * 0.5f, centerZ),
+                        new Vector3(width, height, depth), mat).isStatic = true;
+
+                    // 面向街道的霓虹招牌
+                    if (rng.NextDouble() < 0.75)
+                    {
+                        var mat2 = neonMats[rng.Next(neonMats.Length)];
+                        float signHeight = 1.6f + (float)rng.NextDouble() * 3.4f;
+                        float signY = 3.0f + (float)rng.NextDouble() * 2.6f;
+                        float signX = x - side * (width * 0.5f + 0.12f);
+
+                        Box(root.transform, $"Neon_{side}_{index}",
+                            new Vector3(signX, signY, centerZ),
+                            new Vector3(0.14f, signHeight, 0.9f + (float)rng.NextDouble() * 1.2f), mat2).isStatic = true;
+
+                        // 用一盏很弱的点光模拟招牌在街面上的溢光
+                        AddPointLight(root.transform, $"NeonLight_{side}_{index}",
+                            new Vector3(signX - side * 0.8f, signY, centerZ),
+                            mat2.HasProperty("_BaseColor") ? mat2.GetColor("_BaseColor") : Color.magenta,
+                            1.8f, 7f, false);
+                    }
+
+                    z += depth + 1.5f;
+                    index++;
+                }
+            }
+
+            // ================= 路灯 =================
+            var lampsRoot = new GameObject("StreetLamps").transform;
+            lampsRoot.SetParent(root.transform, false);
+
+            for (float z = -streetLength * 0.5f + 8f; z <= streetLength * 0.5f - 8f; z += 15f)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float baseX = side * (roadWidth * 0.5f + 1.0f);
+                    var lamp = new GameObject($"Lamp_{side}_{z:F0}");
+                    lamp.transform.SetParent(lampsRoot, false);
+                    lamp.transform.position = new Vector3(baseX, 0f, z);
+
+                    // 灯杆
+                    var pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                    pole.name = "Pole";
+                    pole.transform.SetParent(lamp.transform, false);
+                    pole.transform.localPosition = new Vector3(0f, 2.4f, 0f);
+                    pole.transform.localScale = new Vector3(0.13f, 2.4f, 0.13f);
+                    pole.GetComponent<MeshRenderer>().sharedMaterial = poleMat;
+                    pole.isStatic = true;
+
+                    // 灯臂朝向马路中间
+                    var arm = Box(lamp.transform, "Arm", new Vector3(-side * 1.0f, 4.75f, 0f),
+                                  new Vector3(2.1f, 0.1f, 0.1f), poleMat);
+                    arm.isStatic = true;
+
+                    // 灯头
+                    var head = Box(lamp.transform, "Head", new Vector3(-side * 2.0f, 4.66f, 0f),
+                                   new Vector3(0.55f, 0.16f, 0.7f), lampMat);
+                    head.isStatic = true;
+
+                    AddPointLight(lamp.transform, "LampLight",
+                        new Vector3(-side * 2.0f, 4.4f, 0f),
+                        new Color(1.0f, 0.80f, 0.55f), 6.5f, 18f, false);
+                }
+            }
+
+            // ================= 太阳 =================
+            var sunGO = new GameObject("Sun");
+            var sun = sunGO.AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.85f;
+            sun.intensity = 1.2f;
+            sunGO.transform.rotation = Quaternion.Euler(40f, 200f, 0f);
+            sunGO.transform.SetParent(root.transform, true);
+            RenderSettings.sun = sun;
+
+            // ================= 玩家 =================
+            var player = new GameObject("Player");
+            player.tag = "Player";
+            // 放到 IgnoreRaycast 层：这样相机的镜头碰撞射线不会撞到角色自己
+            int ignoreRaycast = LayerMask.NameToLayer("Ignore Raycast");
+            if (ignoreRaycast >= 0) player.layer = ignoreRaycast;
+            player.transform.position = new Vector3(0f, 0.05f, -streetLength * 0.5f + 12f);
+
+            var controller = player.AddComponent<CharacterController>();
+            controller.height = 1.8f;
+            controller.radius = 0.33f;
+            controller.center = new Vector3(0f, 0.9f, 0f);
+            controller.slopeLimit = 50f;
+            controller.stepOffset = 0.35f;
+
+            var visual = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            visual.name = "Visual";
+            visual.transform.SetParent(player.transform, false);
+            visual.transform.localPosition = new Vector3(0f, 0.9f, 0f);
+            visual.transform.localScale = new Vector3(0.66f, 0.9f, 0.66f);
+            if (ignoreRaycast >= 0) visual.layer = ignoreRaycast;
+            Object.DestroyImmediate(visual.GetComponent<Collider>());
+            visual.GetComponent<MeshRenderer>().sharedMaterial =
+                MakeLitMaterial("M_Player", litShader, new Color(0.75f, 0.35f, 0.30f), 0.35f);
+
+            // ================= 相机 =================
+            var camGO = new GameObject("PlayerCamera");
+            camGO.tag = "MainCamera";
+            var cam = camGO.AddComponent<Camera>();
+            cam.fieldOfView = 55f;
+            cam.nearClipPlane = 0.08f;
+            cam.farClipPlane = 400f;
+            cam.allowHDR = true;
+            camGO.transform.position = new Vector3(0f, 2.2f, player.transform.position.z - 4f);
+            camGO.transform.SetParent(root.transform, true);
+            camGO.AddComponent<AudioListener>();
+
+            var camData = cam.GetUniversalAdditionalCameraData();
+            camData.renderPostProcessing = true;
+            camData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
+
+            var orbit = camGO.AddComponent<OrbitCamera>();
+            orbit.target = player.transform;
+            orbit.yaw = 0f;
+            orbit.pitch = 9f;
+            orbit.distance = 3.6f;
+
+            var walker = player.AddComponent<ThirdPersonWalker>();
+            walker.viewYawSource = camGO.transform;
+
+            // ================= 雨 =================
+            var rainGO = new GameObject("Rain");
+            rainGO.transform.SetParent(camGO.transform, false);
+            rainGO.transform.localPosition = new Vector3(0f, 9f, 0f);
+
+            var ps = rainGO.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true;
+            main.startLifetime = 1.5f;
+            main.startSpeed = 0f;
+            main.startSize = 0.025f;
+            main.startColor = new Color(0.75f, 0.80f, 0.88f, 0.35f);
+            main.maxParticles = 20000;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.prewarm = true;
+
+            var emission = ps.emission;
+            emission.rateOverTime = 3000f;
+
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(28f, 2f, 28f);
+
+            // 用一个恒定向下的速度场，保证雨是"落下来"而不是向四面八方喷
+            var velocity = ps.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.space = ParticleSystemSimulationSpace.World;
+            velocity.x = 1.2f;
+            velocity.y = -16f;
+            velocity.z = 0f;
+
+            var psr = rainGO.GetComponent<ParticleSystemRenderer>();
+            // 注意：API 里这个枚举叫 Stretch（Inspector 上显示为 "Stretched Billboard"）
+            psr.renderMode = ParticleSystemRenderMode.Stretch;
+            psr.lengthScale = 2.4f;
+            psr.velocityScale = 0.09f;
+
+            Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (particleShader != null)
+            {
+                // 注意：材质必须存成资产，否则保存场景后引用丢失（重启工程雨就变粉了）
+                var rainMat = CreateMaterialAsset("M_Rain", particleShader);
+                if (rainMat.HasProperty("_BaseColor")) rainMat.SetColor("_BaseColor", new Color(0.80f, 0.85f, 0.95f, 0.45f));
+                if (rainMat.HasProperty("_Surface")) rainMat.SetFloat("_Surface", 1f);                      // 1 = Transparent
+                if (rainMat.HasProperty("_Blend")) rainMat.SetFloat("_Blend", 0f);                         // 0 = Alpha
+                if (rainMat.HasProperty("_SrcBlend")) rainMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                if (rainMat.HasProperty("_DstBlend")) rainMat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                if (rainMat.HasProperty("_ZWrite")) rainMat.SetFloat("_ZWrite", 0f);
+                rainMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                rainMat.renderQueue = (int)RenderQueue.Transparent;
+                EditorUtility.SetDirty(rainMat);
+                psr.sharedMaterial = rainMat;
+            }
+
+            // ================= 后处理 =================
+            var volumeGO = new GameObject("PostProcessVolume");
+            volumeGO.transform.SetParent(root.transform, false);
+            var volume = volumeGO.AddComponent<Volume>();
+            volume.isGlobal = true;
+
+            var profilePath = MaterialFolder + "/DemoVolumeProfile.asset";
+            if (AssetDatabase.LoadAssetAtPath<VolumeProfile>(profilePath) != null)
+                AssetDatabase.DeleteAsset(profilePath);
+            var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            profile.name = "DemoVolumeProfile";
+            AssetDatabase.CreateAsset(profile, profilePath);
+
+            var bloom = profile.Add<Bloom>(true);
+            bloom.threshold.Override(0.85f);
+            bloom.intensity.Override(1.15f);
+            bloom.scatter.Override(0.72f);
+            bloom.highQualityFiltering.Override(true);
+
+            var colorAdjust = profile.Add<ColorAdjustments>(true);
+            colorAdjust.postExposure.Override(0f);
+            colorAdjust.contrast.Override(12f);
+            colorAdjust.saturation.Override(8f);
+
+            var tonemapping = profile.Add<Tonemapping>(true);
+            tonemapping.mode.Override(TonemappingMode.ACES);
+
+            var vignette = profile.Add<Vignette>(true);
+            vignette.intensity.Override(0.26f);
+            vignette.smoothness.Override(0.45f);
+
+            volume.profile = profile;
+
+            // ================= 天气控制器 =================
+            var weather = root.AddComponent<WeatherController>();
+            weather.presets = WeatherPresets.CreateDefault();
+            weather.startPreset = 0;
+            weather.sun = sun;
+            weather.rainParticles = ps;
+            weather.postVolume = volume;
+
+            var panel = root.AddComponent<WeatherDebugPanel>();
+            panel.controller = weather;
+
+            // ================= 雾 Renderer Feature =================
+            TryInstallFogFeature();
+
+            // ================= 保存 =================
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+
+            Debug.Log($"[WeatherStreet] 演示场景已生成：{ScenePath}。按 Play，用数字键 1-6 切换天气，F1 打开调参面板。");
+            Selection.activeObject = root;
+        }
+
+        // ------------------------------------------------------------------
+        // 工具函数
+        // ------------------------------------------------------------------
+        static void EnsureFolder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+            string parent = Path.GetDirectoryName(path)?.Replace('\\', '/');
+            string leaf = Path.GetFileName(path);
+            if (string.IsNullOrEmpty(parent) || string.IsNullOrEmpty(leaf)) return;
+            EnsureFolder(parent);
+            AssetDatabase.CreateFolder(parent, leaf);
+        }
+
+        static GameObject Box(Transform parent, string name, Vector3 center, Vector3 size, Material material)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.SetParent(parent, false);
+            go.transform.position = center;
+            go.transform.localScale = size;
+            go.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return go;
+        }
+
+        static void AddPointLight(Transform parent, string name, Vector3 localPos, Color color, float intensity, float range, bool shadows)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            var light = go.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = color;
+            light.intensity = intensity;
+            light.range = range;
+            light.shadows = shadows ? LightShadows.Soft : LightShadows.None;
+            // 附加光太贵，路灯/霓虹不投射阴影
+        }
+
+        static Material MakeWetMaterial(string name, Shader shader, Color baseColor,
+                                        float smoothnessDry, float smoothnessWet, float detail)
+        {
+            var mat = CreateMaterialAsset(name, shader);
+            mat.SetColor("_BaseColor", baseColor);
+            mat.SetFloat("_SmoothnessDry", smoothnessDry);
+            mat.SetFloat("_SmoothnessWet", smoothnessWet);
+            mat.SetFloat("_DetailStrength", detail);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        static Material MakeLitMaterial(string name, Shader shader, Color baseColor, float smoothness)
+        {
+            var mat = CreateMaterialAsset(name, shader);
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", baseColor);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", smoothness);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        static Material MakeEmissiveMaterial(string name, Shader shader, Color color, float intensity)
+        {
+            var mat = CreateMaterialAsset(name, shader);
+            mat.EnableKeyword("_EMISSION");
+            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", color);
+            if (mat.HasProperty("_EmissionColor")) mat.SetColor("_EmissionColor", color * intensity);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        static Material MakeNeonMaterial(string name, Shader shader, Color color, float intensity, float seed)
+        {
+            var mat = CreateMaterialAsset(name, shader);
+            mat.SetColor("_BaseColor", color);
+            mat.SetFloat("_Intensity", intensity);
+            mat.SetFloat("_Seed", seed);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        static Material CreateMaterialAsset(string name, Shader shader)
+        {
+            string path = MaterialFolder + "/" + name + ".mat";
+            if (AssetDatabase.LoadAssetAtPath<Material>(path) != null) AssetDatabase.DeleteAsset(path);
+            var mat = new Material(shader) { name = name };
+            AssetDatabase.CreateAsset(mat, path);
+            return mat;
+        }
+
+        /// <summary>
+        /// 把 WeatherFogFeature 挂到当前 URP Asset 的 Renderer Data 上。
+        /// URP 没有公开的 API 做这件事，所以用 SerializedObject 改序列化字段；
+        /// 失败就打印手动操作步骤，不影响其它功能。
+        /// </summary>
+        static void TryInstallFogFeature()
+        {
+            try
+            {
+                var rp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+                if (rp == null) return;
+
+                var rpSO = new SerializedObject(rp);
+                var rendererList = rpSO.FindProperty("m_RendererDataList");
+                if (rendererList == null || rendererList.arraySize == 0)
+                {
+                    LogManualFogSteps("找不到 Renderer Data 列表");
+                    return;
+                }
+
+                var rendererData = rendererList.GetArrayElementAtIndex(0).objectReferenceValue as ScriptableRendererData;
+                if (rendererData == null)
+                {
+                    LogManualFogSteps("Renderer Data 为空");
+                    return;
+                }
+
+                var dataSO = new SerializedObject(rendererData);
+                var features = dataSO.FindProperty("m_RendererFeatures");
+                if (features == null)
+                {
+                    LogManualFogSteps("找不到 m_RendererFeatures 字段");
+                    return;
+                }
+
+                for (int i = 0; i < features.arraySize; i++)
+                {
+                    if (features.GetArrayElementAtIndex(i).objectReferenceValue is WeatherFogFeature)
+                    {
+                        Debug.Log("[WeatherStreet] 雾 Renderer Feature 已经装好了，跳过。");
+                        return;
+                    }
+                }
+
+                var feature = ScriptableObject.CreateInstance<WeatherFogFeature>();
+                feature.name = "WeatherFog";
+                AssetDatabase.AddObjectToAsset(feature, rendererData);
+                AssetDatabase.ImportAsset(AssetDatabase.GetAssetPath(rendererData));
+
+                dataSO.Update();
+                features = dataSO.FindProperty("m_RendererFeatures");
+                int index = features.arraySize;
+                features.arraySize = index + 1;
+                features.GetArrayElementAtIndex(index).objectReferenceValue = feature;
+                dataSO.ApplyModifiedPropertiesWithoutUndo();
+
+                EditorUtility.SetDirty(rendererData);
+                AssetDatabase.SaveAssets();
+
+                Debug.Log("[WeatherStreet] 已自动把 WeatherFog 挂到 URP Renderer 上。");
+            }
+            catch (System.Exception e)
+            {
+                LogManualFogSteps(e.Message);
+            }
+        }
+
+        static void LogManualFogSteps(string reason)
+        {
+            Debug.LogWarning(
+                "[WeatherStreet] 没能自动安装雾效 Renderer Feature（" + reason + "）。\n" +
+                "手动安装（30 秒）：\n" +
+                "  1. 在 Project 窗口选中你的 URP Renderer Data 资产\n" +
+                "     （一般在 Assets/Settings/ 下，名字类似 UniversalRenderPipelineAsset_Renderer）\n" +
+                "  2. Inspector 底部点 Add Renderer Feature\n" +
+                "  3. 选 Weather Fog Feature\n" +
+                "没装它的话，其它一切正常，只是没有全屏雾。");
+        }
+    }
+}

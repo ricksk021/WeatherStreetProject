@@ -1,0 +1,72 @@
+# ==========================================================
+# WeatherStreet · Unity 工程 .gitignore
+#
+# 原则：只提交"别人 clone 下来能打开、能重建"的东西
+#   ✅ Assets/          （源码、shader、场景、材质、.meta）
+#   ✅ Packages/        （依赖清单，决定 URP 版本）
+#   ✅ ProjectSettings/ （渲染管线、输入、画质设置）
+#   ❌ Library/         （1.8 GB 缓存，打开工程时自动重建）
+#   ❌ Temp/ Logs/ UserSettings/
+# ==========================================================
+
+# ---------- Unity 自动生成 ----------
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]ser[Ss]ettings/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+[Ee]xports/
+
+# ---------- 编译/调试中间产物 ----------
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+sysinfo.txt
+crashlytics-build.properties
+
+# ---------- IDE ----------
+.vs/
+.vsconfig
+.idea/
+.vscode/
+*.swp
+*~
+
+# ---------- 打包产物 ----------
+*.apk
+*.aab
+*.app
+*.unitypackage
+*.exe
+*.zip
+
+# ---------- 系统 ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- AI / 工具缓存 ----------
+.codediff/
+*.log
+
+# ==========================================================
+# 策划、交流用的 Markdown 文档不进仓库
+# （选题讨论、方案分析、README 等均属于内部沟通材料）
+# 如果以后确实需要仓库首页 README，取消下面这一行的注释即可
+# !README.md
+# ==========================================================
+*.md

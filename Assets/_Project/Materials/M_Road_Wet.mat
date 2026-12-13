@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_Road_Wet
+  m_Shader: {fileID: 4800000, guid: 89bfe17c535bdb7448b442e194ab905d, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _DetailScale: 6
+    - _DetailStrength: 0.3
+    - _PuddleAmount: 1
+    - _PuddleHigh: 0.72
+    - _PuddleLow: 0.34
+    - _PuddleScale: 0.28
+    - _RippleFreq: 28
+    - _RippleScale: 1.8
+    - _RippleSpeed: 0.9
+    - _RippleStrength: 1.2
+    - _SmoothnessDry: 0.1
+    - _SmoothnessWet: 0.94
+    - _SpecularIntensity: 1.6
+    - _WetDarken: 0.62
+    m_Colors:
+    - _BaseColor: {r: 0.095, g: 0.095, b: 0.105, a: 1}
+  m_BuildTextureStacks: []

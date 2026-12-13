@@ -1,0 +1,119 @@
+using UnityEngine;
+using WeatherStreet.Core;
+using WeatherStreet.Weather;
+
+namespace WeatherStreet.Debugging
+{
+    /// <summary>
+    /// 运行时调参面板（IMGUI，零资源依赖）。
+    ///
+    /// 它有两个用途：
+    /// 1. 开发期：实时拖参数找画面，不用反复进 Play 模式。
+    /// 2. 答辩期：这就是"消融实验"的操作台 —— 一键关掉湿面 / 雾 / 雨，
+    ///    把"去掉某一层之后画面变成什么样"当场演示出来。老师最爱这个。
+    /// </summary>
+    [AddComponentMenu("WeatherStreet/Weather Debug Panel")]
+    public class WeatherDebugPanel : MonoBehaviour
+    {
+        public WeatherController controller;
+        public bool visible = true;
+        [Tooltip("面板宽度")]
+        public float width = 350f;
+
+        void Awake()
+        {
+            if (controller == null) controller = FindObjectOfType<WeatherController>();
+        }
+
+        void Update()
+        {
+            if (LegacyInput.TogglePanel) visible = !visible;
+        }
+
+        void OnGUI()
+        {
+            if (!visible || controller == null) return;
+
+            var presets = controller.presets;
+            var target = controller.Target;
+
+            float fps = Time.smoothDeltaTime > 0f ? 1f / Time.smoothDeltaTime : 0f;
+
+            GUILayout.BeginArea(new Rect(10f, 10f, width, Screen.height - 20f));
+            GUILayout.BeginVertical(GUI.skin.box);
+
+            GUILayout.Label($"<b>WeatherStreet · 参数化天气渲染</b>  {fps:F0} fps", RichLabel());
+            GUILayout.Label($"当前：{controller.PresetName}    时刻 {target.hour:F1}h", GUI.skin.label);
+            GUILayout.Space(4f);
+
+            // ---------------- 预设 ----------------
+            GUILayout.Label("<b>预设（数字键 1-6）</b>", RichLabel());
+            for (int row = 0; row < presets.Length; row += 2)
+            {
+                GUILayout.BeginHorizontal();
+                for (int col = 0; col < 2 && row + col < presets.Length; col++)
+                {
+                    int index = row + col;
+                    string text = (index == controller.PresetIndex) ? $"▸ {presets[index].name}" : presets[index].name;
+                    if (GUILayout.Button(text, GUILayout.Height(24f))) controller.SetPreset(index);
+                }
+                GUILayout.EndHorizontal();
+            }
+
+            bool auto = GUILayout.Toggle(controller.autoCycle, " 自动循环（延时摄影）");
+            if (auto != controller.autoCycle) controller.autoCycle = auto;
+            if (GUILayout.Button("立即到位（跳过过渡 / 方便截单帧）")) controller.Snap();
+
+            GUILayout.Space(6f);
+
+            // ---------------- 状态向量 ----------------
+            GUILayout.Label("<b>状态向量（平滑过渡到这个值）</b>", RichLabel());
+            target.rain = Slider("降雨强度 rain", target.rain);
+            target.wetness = Slider("地面湿度 wetness", target.wetness);
+            target.fog = Slider("雾浓度 fog", target.fog);
+            target.cloud = Slider("云量 cloud", target.cloud);
+            target.neon = Slider("霓虹 neon", target.neon);
+            target.wind = Slider("风力 wind", target.wind);
+            target.hour = GUILayout.HorizontalSlider(target.hour, 0f, 24f);
+            GUILayout.Label($"时刻 hour = {target.hour:F1}", GUI.skin.label);
+
+            controller.Target = target;
+
+            GUILayout.Space(6f);
+
+            // ---------------- 派生量（只读，解释"状态->物理量"的映射）----------------
+            var d = controller.Derived;
+            GUILayout.Label("<b>派生量（只读）</b>", RichLabel());
+            GUILayout.Label($"日因子 {d.dayFactor:F2}   曝光 {d.postExposure:F2} EV", GUI.skin.label);
+            GUILayout.Label($"雾密度 {d.fogDensity * 1000f:F1} ×1e-3 /m   高度衰减 {d.fogFalloff:F3}", GUI.skin.label);
+            GUILayout.Label($"湿面粗糙度 {1f - d.smoothnessWet:F2}   反照率 ×{d.albedoDarken:F2}", GUI.skin.label);
+            GUILayout.Label($"雨粒子 {d.rainRate:F0} /s", GUI.skin.label);
+
+            GUILayout.Space(6f);
+
+            // ---------------- 消融 ----------------
+            GUILayout.Label("<b>消融实验（去掉某一层看效果）</b>", RichLabel());
+            controller.fogStrength = Slider("雾强度 fogStrength", controller.fogStrength);
+            controller.enableWetness = GUILayout.Toggle(controller.enableWetness, " 湿面材质");
+            controller.enableRain = GUILayout.Toggle(controller.enableRain, " 雨粒子");
+
+            GUILayout.FlexibleSpace();
+            GUILayout.Label("WASD 走 / Shift 跑 / 右键看 / Esc 锁鼠标 / F1 面板", GUI.skin.label);
+            GUILayout.EndVertical();
+            GUILayout.EndArea();
+        }
+
+        static GUIStyle s_Rich;
+        static GUIStyle RichLabel()
+        {
+            if (s_Rich == null) s_Rich = new GUIStyle(GUI.skin.label) { richText = true };
+            return s_Rich;
+        }
+
+        static float Slider(string label, float value)
+        {
+            GUILayout.Label($"{label} = {value:F2}", GUI.skin.label);
+            return GUILayout.HorizontalSlider(value, 0f, 1f);
+        }
+    }
+}
