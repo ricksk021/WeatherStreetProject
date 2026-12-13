@@ -111,7 +111,6 @@ namespace WeatherStreet.EditorTools
             Material buildingMat = MakeLitMaterial("M_Building", litShader, new Color(0.14f, 0.14f, 0.155f), 0.25f);
             Material buildingMat2 = MakeLitMaterial("M_Building2", litShader, new Color(0.20f, 0.19f, 0.19f), 0.2f);
             Material poleMat = MakeLitMaterial("M_Metal", litShader, new Color(0.055f, 0.055f, 0.06f), 0.65f);
-            Material lampMat = MakeEmissiveMaterial("M_LampHead", litShader, new Color(1.0f, 0.82f, 0.55f), 3.0f);
             Material neonPink = MakeNeonMaterial("M_Neon_Pink", neonShader, new Color(1.0f, 0.16f, 0.62f), 2.4f, 0.3f);
             Material neonCyan = MakeNeonMaterial("M_Neon_Cyan", neonShader, new Color(0.15f, 0.82f, 1.0f), 2.2f, 1.7f);
             Material neonAmber = MakeNeonMaterial("M_Neon_Amber", neonShader, new Color(1.0f, 0.55f, 0.10f), 2.0f, 3.1f);
@@ -173,50 +172,6 @@ namespace WeatherStreet.EditorTools
                 windowCool = windowCool,
             };
             StreetGenerator.Build(root.transform, streetSettings, streetMaterials);
-
-            // ================= 路灯 =================
-            var lampsRoot = new GameObject("StreetLamps").transform;
-            lampsRoot.SetParent(root.transform, false);
-
-            // 路灯光晕材质（方案 A：让灯头在屏幕上不小于 N 像素，消除远处的子像素闪烁）
-            Material glowMat = LampGlowSetup.EnsureMaterial();
-
-            for (float z = -streetLength * 0.5f + 8f; z <= streetLength * 0.5f - 8f; z += 15f)
-            {
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    float baseX = side * (roadWidth * 0.5f + 1.0f);
-                    var lamp = new GameObject($"Lamp_{side}_{z:F0}");
-                    lamp.transform.SetParent(lampsRoot, false);
-                    lamp.transform.position = new Vector3(baseX, 0f, z);
-
-                    // 灯杆
-                    var pole = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                    pole.name = "Pole";
-                    pole.transform.SetParent(lamp.transform, false);
-                    pole.transform.localPosition = new Vector3(0f, 2.4f, 0f);
-                    pole.transform.localScale = new Vector3(0.13f, 2.4f, 0.13f);
-                    pole.GetComponent<MeshRenderer>().sharedMaterial = poleMat;
-                    pole.isStatic = true;
-
-                    // 灯臂朝向马路中间
-                    var arm = Box(lamp.transform, "Arm", new Vector3(-side * 1.0f, 4.75f, 0f),
-                                  new Vector3(2.1f, 0.1f, 0.1f), poleMat);
-                    arm.isStatic = true;
-
-                    // 灯头
-                    var head = Box(lamp.transform, "Head", new Vector3(-side * 2.0f, 4.66f, 0f),
-                                   new Vector3(0.55f, 0.16f, 0.7f), lampMat);
-                    head.isStatic = true;
-
-                    // 路灯光晕：始终朝向相机、屏幕上保持 ≥4 像素（治"远处路灯忽明忽暗"）
-                    LampGlowSetup.AttachTo(lamp.transform, new Vector3(-side * 2.0f, 4.66f, 0f), glowMat);
-
-                    AddPointLight(lamp.transform, "LampLight",
-                        new Vector3(-side * 2.0f, 4.4f, 0f),
-                        new Color(1.0f, 0.80f, 0.55f), 6.5f, 18f, false);
-                }
-            }
 
             // ================= 太阳 =================
             var sunGO = new GameObject("Sun");
