@@ -146,6 +146,14 @@ namespace WeatherStreet.Rendering
             Matrix4x4 reflection = BuildReflectionMatrix(planeNormal, planePoint);
             Matrix4x4 view = src.worldToCameraMatrix * reflection;
 
+            // 关键：相机的 near/far 属性必须和源相机一致。
+            // 运行时 new 出来的 Camera 默认 far = 1000，而我们的投影矩阵来自源相机（far = 400）；
+            // 两者不一致时，Unity 会按 1000 去画天空盒，而天空盒落在实际视锥之外，
+            // 于是引擎报 "Screen position out of view frustum ... 1000.000000"。
+            m_ReflectionCamera.nearClipPlane = src.nearClipPlane;
+            m_ReflectionCamera.farClipPlane = src.farClipPlane;
+            m_ReflectionCamera.clearFlags = CameraClearFlags.SolidColor;   // 每帧重申：不画天空盒
+
             m_ReflectionCamera.worldToCameraMatrix = view;
             m_ReflectionCamera.projectionMatrix = src.projectionMatrix;
 

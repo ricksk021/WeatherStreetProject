@@ -96,7 +96,6 @@ namespace WeatherStreet.EditorTools
             Material neonPink = MakeNeonMaterial("M_Neon_Pink", neonShader, new Color(1.0f, 0.16f, 0.62f), 5.0f, 0.3f);
             Material neonCyan = MakeNeonMaterial("M_Neon_Cyan", neonShader, new Color(0.15f, 0.82f, 1.0f), 4.5f, 1.7f);
             Material neonAmber = MakeNeonMaterial("M_Neon_Amber", neonShader, new Color(1.0f, 0.55f, 0.10f), 4.0f, 3.1f);
-            Material[] neonMats = { neonPink, neonCyan, neonAmber };
 
             // ================= 路面 =================
             const float roadWidth = 12f;
@@ -118,52 +117,43 @@ namespace WeatherStreet.EditorTools
             Box(root.transform, "Curb_R", new Vector3(roadWidth * 0.5f + 0.1f, 0.11f, 0f),
                 new Vector3(0.2f, 0.34f, streetLength), sidewalkMat).isStatic = true;
 
-            // ================= 两侧建筑 =================
-            var buildingsRoot = new GameObject("Buildings").transform;
-            buildingsRoot.SetParent(root.transform, false);
+            // ================= 两侧建筑（程序化模块化街区，§5.2）=================
+            // 全部逻辑在 StreetGenerator：天际线噪声包络 + 模块拼接 10 条规则
+            // + 招牌密度函数 + 第二排补洞 + 两端封口与跨街天桥。
+            Material corniceMat = MakeLitMaterial("M_Cornice", litShader, new Color(0.10f, 0.10f, 0.12f), 0.35f);
+            Material windowWarm = MakeEmissiveMaterial("M_Window_Warm", litShader, new Color(1.00f, 0.72f, 0.42f), 2.6f);
+            Material windowCool = MakeEmissiveMaterial("M_Window_Cool", litShader, new Color(0.45f, 0.85f, 1.00f), 2.0f);
 
-            var rng = new System.Random(20241212);
-            for (int side = -1; side <= 1; side += 2)
+            var streetSettings = new StreetGenerator.Settings
             {
-                float x = side * (roadWidth * 0.5f + 3.2f + 4.0f);
-                float z = -streetLength * 0.5f + 2f;
-                int index = 0;
-
-                while (z < streetLength * 0.5f - 2f)
-                {
-                    float depth = 8f + (float)rng.NextDouble() * 6f;
-                    float height = 9f + (float)rng.NextDouble() * 22f;
-                    float width = 7f + (float)rng.NextDouble() * 6f;
-                    float centerZ = z + depth * 0.5f;
-
-                    var mat = (index % 3 == 0) ? buildingMat2 : buildingMat;
-                    Box(buildingsRoot, $"Building_{side}_{index}",
-                        new Vector3(x, height * 0.5f, centerZ),
-                        new Vector3(width, height, depth), mat).isStatic = true;
-
-                    // 面向街道的霓虹招牌
-                    if (rng.NextDouble() < 0.75)
-                    {
-                        var mat2 = neonMats[rng.Next(neonMats.Length)];
-                        float signHeight = 1.6f + (float)rng.NextDouble() * 3.4f;
-                        float signY = 3.0f + (float)rng.NextDouble() * 2.6f;
-                        float signX = x - side * (width * 0.5f + 0.12f);
-
-                        Box(root.transform, $"Neon_{side}_{index}",
-                            new Vector3(signX, signY, centerZ),
-                            new Vector3(0.14f, signHeight, 0.9f + (float)rng.NextDouble() * 1.2f), mat2).isStatic = true;
-
-                        // 用一盏很弱的点光模拟招牌在街面上的溢光
-                        AddPointLight(root.transform, $"NeonLight_{side}_{index}",
-                            new Vector3(signX - side * 0.8f, signY, centerZ),
-                            mat2.HasProperty("_BaseColor") ? mat2.GetColor("_BaseColor") : Color.magenta,
-                            1.8f, 7f, false);
-                    }
-
-                    z += depth + 1.5f;
-                    index++;
-                }
-            }
+                roadHalfWidth = roadWidth * 0.5f,
+                sidewalkWidth = 3.2f,
+                streetLength = streetLength - 4f,
+                seed = 20241212,
+                depth = 8f,
+                groundFloor = 4.5f,
+                floorHeight = 4f,
+                cornice = 0.6f,
+                minHeight = 15f,
+                maxHeight = 45f,
+                landmarkHeight = 60f,
+                gapMin = 0.4f,
+                gapMax = 1.2f,
+                windowFloors = 6,
+            };
+            var streetMaterials = new StreetGenerator.Materials
+            {
+                wall = buildingMat,
+                wallAlt = buildingMat2,
+                metal = poleMat,
+                cornice = corniceMat,
+                neonPink = neonPink,
+                neonCyan = neonCyan,
+                neonAmber = neonAmber,
+                windowWarm = windowWarm,
+                windowCool = windowCool,
+            };
+            StreetGenerator.Build(root.transform, streetSettings, streetMaterials);
 
             // ================= 路灯 =================
             var lampsRoot = new GameObject("StreetLamps").transform;
@@ -394,12 +384,14 @@ namespace WeatherStreet.EditorTools
             AssetDatabase.CreateFolder(parent, leaf);
         }
 
-        static GameObject Box(Transform parent, string name, Vector3 center, Vector3 size, Material material)
+        static GameObject Box(Transform parent, string name, Vector3 localCenter, Vector3 size, Material material)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
             go.transform.SetParent(parent, false);
-            go.transform.position = center;
+            // 必须用 localPosition：父物体（如路灯）本身就在世界某处，
+            // 若用 position 会把局部偏移当成世界坐标，导致灯臂/灯头全堆到原点附近。
+            go.transform.localPosition = localCenter;
             go.transform.localScale = size;
             go.GetComponent<MeshRenderer>().sharedMaterial = material;
             return go;

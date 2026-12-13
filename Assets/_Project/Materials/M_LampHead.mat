@@ -118,7 +118,7 @@ Material:
     - _EmissionColor: {r: 6, g: 4.92, b: 3.3000002, a: 6}
     - _SpecColor: {r: 0.19999996, g: 0.19999996, b: 0.19999996, a: 1}
   m_BuildTextureStacks: []
---- !u!114 &3539167067715798763
+--- !u!114 &5572687118764340046
 MonoBehaviour:
   m_ObjectHideFlags: 11
   m_CorrespondingSourceObject: {fileID: 0}
