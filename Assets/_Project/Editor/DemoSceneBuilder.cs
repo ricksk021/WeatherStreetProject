@@ -178,6 +178,9 @@ namespace WeatherStreet.EditorTools
             var lampsRoot = new GameObject("StreetLamps").transform;
             lampsRoot.SetParent(root.transform, false);
 
+            // 路灯光晕材质（方案 A：让灯头在屏幕上不小于 N 像素，消除远处的子像素闪烁）
+            Material glowMat = LampGlowSetup.EnsureMaterial();
+
             for (float z = -streetLength * 0.5f + 8f; z <= streetLength * 0.5f - 8f; z += 15f)
             {
                 for (int side = -1; side <= 1; side += 2)
@@ -205,6 +208,9 @@ namespace WeatherStreet.EditorTools
                     var head = Box(lamp.transform, "Head", new Vector3(-side * 2.0f, 4.66f, 0f),
                                    new Vector3(0.55f, 0.16f, 0.7f), lampMat);
                     head.isStatic = true;
+
+                    // 路灯光晕：始终朝向相机、屏幕上保持 ≥4 像素（治"远处路灯忽明忽暗"）
+                    LampGlowSetup.AttachTo(lamp.transform, new Vector3(-side * 2.0f, 4.66f, 0f), glowMat);
 
                     AddPointLight(lamp.transform, "LampLight",
                         new Vector3(-side * 2.0f, 4.4f, 0f),
