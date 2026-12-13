@@ -31,10 +31,13 @@ Material:
     - _PuddleHigh: 0.72
     - _PuddleLow: 0.34
     - _PuddleScale: 0.28
+    - _ReflectionDistort: 0.03
+    - _ReflectionFlipY: 0
+    - _ReflectionStrength: 1
     - _RippleFreq: 28
-    - _RippleScale: 1.8
+    - _RippleScale: 3.2
     - _RippleSpeed: 0.9
-    - _RippleStrength: 1.2
+    - _RippleStrength: 0.7
     - _SmoothnessDry: 0.16
     - _SmoothnessWet: 0.86
     - _SpecularIntensity: 1.6

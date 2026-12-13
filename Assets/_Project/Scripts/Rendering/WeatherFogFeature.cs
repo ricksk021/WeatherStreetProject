@@ -136,6 +136,9 @@ namespace WeatherStreet.Rendering
                 if (cameraData.cameraType == CameraType.Preview ||
                     cameraData.cameraType == CameraType.Reflection) return;
 
+                // 反射相机不参与全屏雾：否则会对反射结果二次加雾（计划书 §5.2.7 对策）
+                if (cameraData.camera.GetComponent<ReflectionCameraMarker>() != null) return;
+
                 Camera camera = cameraData.camera;
 
                 // 自己算逆视投影矩阵：全屏 blit 时 UNITY_MATRIX_I_VP 不保证等于当前相机

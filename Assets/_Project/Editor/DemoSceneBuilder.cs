@@ -26,19 +26,37 @@ namespace WeatherStreet.EditorTools
         const string SceneFolder = ProjectFolder + "/Scenes";
         const string ScenePath = SceneFolder + "/Demo.unity";
 
+        static bool s_Interactive = true;
+
         [MenuItem("Tools/WeatherStreet/① 一键搭建演示场景（灰盒街道）", priority = 1)]
         public static void BuildDemoScene()
         {
+            s_Interactive = true;
+            BuildInternal();
+        }
+
+        /// <summary>命令行 / CI 入口：跳过所有对话框，供 Unity -executeMethod 调用。</summary>
+        public static void BuildDemoSceneBatch()
+        {
+            s_Interactive = false;
+            BuildInternal();
+        }
+
+        static void BuildInternal()
+        {
             if (GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset == null)
             {
-                EditorUtility.DisplayDialog("还没切换到 URP",
-                    "这个工程当前的渲染管线不是 URP（Universal Render Pipeline）。\n\n" +
-                    "请先：Edit > Project Settings > Graphics > Scriptable Render Pipeline Settings 里选一个 URP Asset；\n" +
-                    "或者直接用 Unity Hub 的「3D (URP)」模板新建工程再把 Assets/_Project 拷进去。", "知道了");
+                if (s_Interactive)
+                    EditorUtility.DisplayDialog("还没切换到 URP",
+                        "这个工程当前的渲染管线不是 URP（Universal Render Pipeline）。\n\n" +
+                        "请先：Edit > Project Settings > Graphics > Scriptable Render Pipeline Settings 里选一个 URP Asset。",
+                        "知道了");
+                else
+                    Debug.LogError("[WeatherStreet] 当前工程没有指派 URP Asset，场景无法生成。");
                 return;
             }
 
-            if (!EditorUtility.DisplayDialog("重建演示场景",
+            if (s_Interactive && !EditorUtility.DisplayDialog("重建演示场景",
                     "会在当前打开的工程里新建一个场景，并覆盖：\n" + ScenePath +
                     "\n\n场景里所有物体都是脚本生成的，重复执行会重建一遍。继续？", "开始", "取消"))
                 return;
@@ -196,10 +214,11 @@ namespace WeatherStreet.EditorTools
             sunGO.transform.SetParent(root.transform, true);
             RenderSettings.sun = sun;
 
-            // ================= 玩家 =================
+            // ================= 玩家（第一人称，无可见模型）=================
+            // 计划书 D2 / §5.3：不做角色模型，只保留 CharacterController 负责碰撞
             var player = new GameObject("Player");
             player.tag = "Player";
-            // 放到 IgnoreRaycast 层：这样相机的镜头碰撞射线不会撞到角色自己
+            // 放到 IgnoreRaycast 层：避免反射/镜头射线撞到角色自己
             int ignoreRaycast = LayerMask.NameToLayer("Ignore Raycast");
             if (ignoreRaycast >= 0) player.layer = ignoreRaycast;
             player.transform.position = new Vector3(0f, 0.05f, -streetLength * 0.5f + 12f);
@@ -211,25 +230,15 @@ namespace WeatherStreet.EditorTools
             controller.slopeLimit = 50f;
             controller.stepOffset = 0.35f;
 
-            var visual = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            visual.name = "Visual";
-            visual.transform.SetParent(player.transform, false);
-            visual.transform.localPosition = new Vector3(0f, 0.9f, 0f);
-            visual.transform.localScale = new Vector3(0.66f, 0.9f, 0.66f);
-            if (ignoreRaycast >= 0) visual.layer = ignoreRaycast;
-            Object.DestroyImmediate(visual.GetComponent<Collider>());
-            visual.GetComponent<MeshRenderer>().sharedMaterial =
-                MakeLitMaterial("M_Player", litShader, new Color(0.75f, 0.35f, 0.30f), 0.35f);
-
-            // ================= 相机 =================
+            // ================= 相机（第一人称）=================
             var camGO = new GameObject("PlayerCamera");
             camGO.tag = "MainCamera";
             var cam = camGO.AddComponent<Camera>();
-            cam.fieldOfView = 55f;
-            cam.nearClipPlane = 0.08f;
+            cam.fieldOfView = 62f;
+            cam.nearClipPlane = 0.05f;
             cam.farClipPlane = 400f;
             cam.allowHDR = true;
-            camGO.transform.position = new Vector3(0f, 2.2f, player.transform.position.z - 4f);
+            camGO.transform.position = player.transform.position + Vector3.up * 1.60f;
             camGO.transform.SetParent(root.transform, true);
             camGO.AddComponent<AudioListener>();
 
@@ -237,14 +246,26 @@ namespace WeatherStreet.EditorTools
             camData.renderPostProcessing = true;
             camData.antialiasing = AntialiasingMode.FastApproximateAntialiasing;
 
-            var orbit = camGO.AddComponent<OrbitCamera>();
-            orbit.target = player.transform;
-            orbit.yaw = 0f;
-            orbit.pitch = 9f;
-            orbit.distance = 3.6f;
+            var fpCamera = camGO.AddComponent<FirstPersonCamera>();
+            fpCamera.follow = player.transform;
+            fpCamera.eyeHeight = 1.60f;
+            fpCamera.fieldOfView = 62f;
+            fpCamera.minPitch = -60f;
+            fpCamera.maxPitch = 80f;
 
-            var walker = player.AddComponent<ThirdPersonWalker>();
-            walker.viewYawSource = camGO.transform;
+            var walker = player.AddComponent<FirstPersonWalker>();
+            walker.yawSource = camGO.transform;
+            walker.moveSpeed = 1.3f;
+            fpCamera.walker = walker;
+
+            // ================= 平面反射（§5.1 P0）=================
+            var reflGO = new GameObject("PlanarReflection");
+            reflGO.transform.SetParent(root.transform, false);
+            var reflection = reflGO.AddComponent<PlanarReflectionRenderer>();
+            reflection.sourceCamera = cam;
+            reflection.planeHeight = 0f;
+            reflection.resolutionScale = 0.5f;
+            reflection.strength = 1f;
 
             // ================= 雨 =================
             var rainGO = new GameObject("Rain");
@@ -343,6 +364,9 @@ namespace WeatherStreet.EditorTools
 
             var panel = root.AddComponent<WeatherDebugPanel>();
             panel.controller = weather;
+            panel.reflection = reflection;
+            panel.visible = false;   // 开局是游戏模式，F1 才开面板
+            reflection.weather = weather;
 
             // ================= 雾 Renderer Feature =================
             TryInstallFogFeature();
@@ -403,6 +427,13 @@ namespace WeatherStreet.EditorTools
             mat.SetFloat("_SmoothnessDry", smoothnessDry);
             mat.SetFloat("_SmoothnessWet", smoothnessWet);
             mat.SetFloat("_DetailStrength", detail);
+            // 涟漪与反射参数直接写进材质。
+            // 注意：改 shader 里的默认值不会更新已存在的材质，所以这里必须显式设置。
+            mat.SetFloat("_RippleScale", 3.2f);
+            mat.SetFloat("_RippleStrength", 0.7f);
+            mat.SetFloat("_ReflectionStrength", 1f);
+            mat.SetFloat("_ReflectionDistort", 0.03f);
+            mat.SetFloat("_ReflectionFlipY", 0f);
             EditorUtility.SetDirty(mat);
             return mat;
         }

@@ -1,5 +1,6 @@
 using UnityEngine;
 using WeatherStreet.Core;
+using WeatherStreet.Rendering;
 using WeatherStreet.Weather;
 
 namespace WeatherStreet.Debugging
@@ -9,25 +10,41 @@ namespace WeatherStreet.Debugging
     ///
     /// 它有两个用途：
     /// 1. 开发期：实时拖参数找画面，不用反复进 Play 模式。
-    /// 2. 答辩期：这就是"消融实验"的操作台 —— 一键关掉湿面 / 雾 / 雨，
-    ///    把"去掉某一层之后画面变成什么样"当场演示出来。老师最爱这个。
+    /// 2. 答辩期：这就是"消融实验"的操作台 —— 一键关掉湿面 / 雾 / 雨 / 反射，
+    ///    把"去掉某一层之后画面变成什么样"当场演示出来。
+    ///
+    /// 注意：内容比一屏高，所以整块包在 ScrollView 里；「消融」放在预设之后，
+    /// 保证打开面板就能看到反射开关与调试开关。
     /// </summary>
     [AddComponentMenu("WeatherStreet/Weather Debug Panel")]
     public class WeatherDebugPanel : MonoBehaviour
     {
         public WeatherController controller;
-        public bool visible = true;
+        public PlanarReflectionRenderer reflection;
+        public bool visible = false;
         [Tooltip("面板宽度")]
-        public float width = 350f;
+        public float width = 360f;
+
+        bool m_ShowReflectionTexture;
+        Vector2 m_Scroll;
 
         void Awake()
         {
             if (controller == null) controller = FindObjectOfType<WeatherController>();
+            if (reflection == null) reflection = FindObjectOfType<PlanarReflectionRenderer>();
         }
 
         void Update()
         {
-            if (LegacyInput.TogglePanel) visible = !visible;
+            if (LegacyInput.TogglePanel) SetVisible(!visible);
+        }
+
+        /// <summary>面板可见时释放鼠标（要拖滑杆），隐藏时重新锁定（第一人称要看视角）。</summary>
+        public void SetVisible(bool value)
+        {
+            visible = value;
+            Cursor.lockState = value ? CursorLockMode.None : CursorLockMode.Locked;
+            Cursor.visible = value;
         }
 
         void OnGUI()
@@ -36,11 +53,10 @@ namespace WeatherStreet.Debugging
 
             var presets = controller.presets;
             var target = controller.Target;
-
             float fps = Time.smoothDeltaTime > 0f ? 1f / Time.smoothDeltaTime : 0f;
 
-            GUILayout.BeginArea(new Rect(10f, 10f, width, Screen.height - 20f));
-            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.BeginArea(new Rect(10f, 10f, width, Screen.height - 20f), GUI.skin.box);
+            m_Scroll = GUILayout.BeginScrollView(m_Scroll, false, true);
 
             GUILayout.Label($"<b>WeatherStreet · 参数化天气渲染</b>  {fps:F0} fps", RichLabel());
             GUILayout.Label($"当前：{controller.PresetName}    时刻 {target.hour:F1}h", GUI.skin.label);
@@ -64,7 +80,31 @@ namespace WeatherStreet.Debugging
             if (auto != controller.autoCycle) controller.autoCycle = auto;
             if (GUILayout.Button("立即到位（跳过过渡 / 方便截单帧）")) controller.Snap();
 
-            GUILayout.Space(6f);
+            GUILayout.Space(8f);
+
+            // ---------------- 消融 / 渲染层开关 ----------------
+            GUILayout.Label("<b>消融实验（去掉某一层看效果）</b>", RichLabel());
+            controller.fogStrength = Slider("雾强度 fogStrength", controller.fogStrength);
+            controller.enableWetness = GUILayout.Toggle(controller.enableWetness, " 湿面材质");
+            controller.enableRain = GUILayout.Toggle(controller.enableRain, " 雨粒子");
+
+            if (reflection != null)
+            {
+                bool reflOn = reflection.strength > 0.5f;
+                bool newReflOn = GUILayout.Toggle(reflOn, " 平面反射（§5.1）");
+                if (newReflOn != reflOn) reflection.strength = newReflOn ? 1f : 0f;
+                reflection.strength = Slider("反射强度 reflection", reflection.strength);
+
+                m_ShowReflectionTexture = GUILayout.Toggle(m_ShowReflectionTexture, " 裸看反射贴图（调试 → 右上角）");
+                if (m_ShowReflectionTexture && reflection.ReflectionTexture != null)
+                    GUILayout.Label("   ↓ 右上角就是镜像相机渲出的原始 RT", GUI.skin.label);
+            }
+            else
+            {
+                GUILayout.Label("（场景里没有 PlanarReflectionRenderer）", GUI.skin.label);
+            }
+
+            GUILayout.Space(8f);
 
             // ---------------- 状态向量 ----------------
             GUILayout.Label("<b>状态向量（平滑过渡到这个值）</b>", RichLabel());
@@ -79,7 +119,7 @@ namespace WeatherStreet.Debugging
 
             controller.Target = target;
 
-            GUILayout.Space(6f);
+            GUILayout.Space(8f);
 
             // ---------------- 派生量（只读，解释"状态->物理量"的映射）----------------
             var d = controller.Derived;
@@ -89,18 +129,20 @@ namespace WeatherStreet.Debugging
             GUILayout.Label($"湿面粗糙度 {1f - d.smoothnessWet:F2}   反照率 ×{d.albedoDarken:F2}", GUI.skin.label);
             GUILayout.Label($"雨粒子 {d.rainRate:F0} /s", GUI.skin.label);
 
-            GUILayout.Space(6f);
+            GUILayout.Space(8f);
+            GUILayout.Label("WASD 走 / 鼠标看 / Esc 锁鼠标 / F1 面板", GUI.skin.label);
 
-            // ---------------- 消融 ----------------
-            GUILayout.Label("<b>消融实验（去掉某一层看效果）</b>", RichLabel());
-            controller.fogStrength = Slider("雾强度 fogStrength", controller.fogStrength);
-            controller.enableWetness = GUILayout.Toggle(controller.enableWetness, " 湿面材质");
-            controller.enableRain = GUILayout.Toggle(controller.enableRain, " 雨粒子");
-
-            GUILayout.FlexibleSpace();
-            GUILayout.Label("WASD 走 / Shift 跑 / 右键看 / Esc 锁鼠标 / F1 面板", GUI.skin.label);
-            GUILayout.EndVertical();
+            GUILayout.EndScrollView();
             GUILayout.EndArea();
+
+            // 调试：必须在 EndArea 之后画，否则会被面板区域裁掉
+            if (m_ShowReflectionTexture && reflection != null && reflection.ReflectionTexture != null)
+            {
+                var tex = reflection.ReflectionTexture;
+                float w = Screen.width * 0.32f;
+                float h = w * tex.height / Mathf.Max(1, tex.width);
+                GUI.DrawTexture(new Rect(Screen.width - w - 12f, 12f, w, h), tex, ScaleMode.ScaleToFit, false);
+            }
         }
 
         static GUIStyle s_Rich;
