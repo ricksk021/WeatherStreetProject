@@ -108,6 +108,10 @@ namespace WeatherStreet.EditorTools
                 new Color(0.095f, 0.095f, 0.105f), 0.10f, 0.94f, 0.30f);
             Material sidewalkMat = MakeWetMaterial("M_Sidewalk_Wet", wetShader,
                 new Color(0.28f, 0.28f, 0.30f), 0.16f, 0.86f, 0.20f);
+            // 材质贴图（2.7）：ambientCG CC0 沥青 / 混凝土，triplanar 采样。
+            // 放在材质创建之后立刻接上，重建场景时不会丢。
+            TextureSetSetup.ApplyToMaterials(roadMat, sidewalkMat);
+
             Material buildingMat = MakeLitMaterial("M_Building", litShader, new Color(0.14f, 0.14f, 0.155f), 0.25f);
             Material buildingMat2 = MakeLitMaterial("M_Building2", litShader, new Color(0.20f, 0.19f, 0.19f), 0.2f);
             Material poleMat = MakeLitMaterial("M_Metal", litShader, new Color(0.055f, 0.055f, 0.06f), 0.65f);

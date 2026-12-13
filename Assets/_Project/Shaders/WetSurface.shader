@@ -18,6 +18,14 @@ Shader "WeatherStreet/WetSurface"
         _WetDarken ("吸水变暗系数", Range(0.1, 1)) = 0.62
         _SpecularIntensity ("高光强度", Range(0, 6)) = 1.6
 
+        [Header(Textures)]
+        _BaseMap ("反照率贴图（triplanar，CC0）", 2D) = "white" {}
+        _NormalMap ("法线贴图（triplanar）", 2D) = "bump" {}
+        _RoughnessMap ("粗糙度贴图", 2D) = "white" {}
+        _Tiling ("贴图尺寸（米 / 一张贴图）", Float) = 4
+        _TextureStrength ("贴图强度（0 = 纯程序化）", Range(0, 1)) = 1
+        _TextureTint ("贴图亮度归一（1/贴图均值）", Float) = 2.12
+
         [Header(Detail)]
         _DetailStrength ("沥青颗粒细节", Range(0, 1)) = 0.22
         _DetailScale ("细节频率", Float) = 6
@@ -74,6 +82,12 @@ Shader "WeatherStreet/WetSurface"
                 float  _SmoothnessWet;
                 float  _WetDarken;
                 float  _SpecularIntensity;
+                float4 _BaseMap_ST;
+                float4 _NormalMap_ST;
+                float4 _RoughnessMap_ST;
+                float  _Tiling;
+                float  _TextureStrength;
+                float  _TextureTint;
                 float  _DetailStrength;
                 float  _DetailScale;
                 float  _PuddleAmount;
@@ -101,6 +115,14 @@ Shader "WeatherStreet/WetSurface"
             SAMPLER(sampler_PlanarReflectionTex);
             float4x4 _PlanarReflectionVP;
             float _PlanarReflectionStrength;
+
+            // ---- 材质贴图（ambientCG CC0 沥青/混凝土；triplanar 采样，不做手工 UV 对齐）----
+            TEXTURE2D(_BaseMap);
+            SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_NormalMap);
+            SAMPLER(sampler_NormalMap);
+            TEXTURE2D(_RoughnessMap);
+            SAMPLER(sampler_RoughnessMap);
 
             struct Attributes
             {
@@ -150,6 +172,35 @@ Shader "WeatherStreet/WetSurface"
                     amp *= 0.5;
                 }
                 return sum;
+            }
+
+            // -----------------------------------------------------------------
+            // Triplanar 采样（§5.2 的约定：不做手工 UV 对齐，全部 box / triplanar 投影）
+            // 按法线权重混合 X/Y/Z 三个投影面：地面（法线朝上）几乎全走 XZ，
+            // 路缘石/墙脚这类侧面会自动切到 XY/ZY，不会被拉花。
+            // -----------------------------------------------------------------
+            float3 TriplanarWeights(float3 N)
+            {
+                float3 w = pow(abs(N), 6.0);
+                return w / max(w.x + w.y + w.z, 1e-4);
+            }
+
+            float3 SampleAlbedoTriplanar(float3 P, float3 w)
+            {
+                float s = max(_Tiling, 0.01);
+                float3 px = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, P.zy / s).rgb;
+                float3 py = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, P.xz / s).rgb;
+                float3 pz = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, P.xy / s).rgb;
+                return px * w.x + py * w.y + pz * w.z;
+            }
+
+            float SampleRoughnessTriplanar(float3 P, float3 w)
+            {
+                float s = max(_Tiling, 0.01);
+                float px = SAMPLE_TEXTURE2D(_RoughnessMap, sampler_RoughnessMap, P.zy / s).r;
+                float py = SAMPLE_TEXTURE2D(_RoughnessMap, sampler_RoughnessMap, P.xz / s).r;
+                float pz = SAMPLE_TEXTURE2D(_RoughnessMap, sampler_RoughnessMap, P.xy / s).r;
+                return px * w.x + py * w.y + pz * w.z;
             }
 
             // 雨滴涟漪：把地面切成网格，每格随机一个落点，产生向外扩散的环
@@ -231,12 +282,31 @@ Shader "WeatherStreet/WetSurface"
                     N = normalize(N + float3(grad.x, 0.0, grad.y) * _RippleStrength * 0.06);
                 }
 
+                // 2.5 贴图法线：只做"细节叠加"，不整个替换法线
+                //    （湿面的关键是平滑的高光拖影，法线换太狠会让反射碎掉）
+                float3 triW = TriplanarWeights(N);
+                if (_TextureStrength > 1e-4)
+                {
+                    float s = max(_Tiling, 0.01);
+                    real3 tn = UnpackNormalScale(
+                        SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, P.xz / s), 1.0);
+                    // 水平面的切线空间近似：T=(1,0,0) B=(0,0,1) N=(0,1,0)，解包后世界法线 = (x, z, y)
+                    float3 nTex = normalize(float3(tn.x, tn.z, tn.y));
+                    N = normalize(lerp(N, nTex, _TextureStrength * 0.55));
+                }
+
                 // -------------------------------------------------------
-                // 3. 反照率：吸水变暗 + 沥青颗粒
+                // 3. 反照率：吸水变暗 + 沥青颗粒 + 贴图细节
                 // -------------------------------------------------------
                 float3 albedo = _BaseColor.rgb;
+                if (_TextureStrength > 1e-4)
+                {
+                    // 贴图当"反照率的相对变化"用：乘 1/均值(_TextureTint) 之后，
+                    // _TextureStrength 从 0 到 1 只增加细节，整体亮度不变（方便 A/B 消融）。
+                    albedo *= lerp(1.0, SampleAlbedoTriplanar(P, triW) * _TextureTint, _TextureStrength);
+                }
                 float grain = ValueNoise(P.xz * _DetailScale);
-                albedo *= 1.0 + (grain - 0.5) * _DetailStrength;
+                albedo *= 1.0 + (grain - 0.5) * _DetailStrength * (1.0 - _TextureStrength * 0.6);
                 albedo *= lerp(1.0, _WetDarken, wet);
 
                 // -------------------------------------------------------
@@ -244,6 +314,12 @@ Shader "WeatherStreet/WetSurface"
                 // -------------------------------------------------------
                 float smoothness = lerp(_SmoothnessDry, _SmoothnessWet, wet);
                 float roughness = max(1.0 - smoothness, 0.02);
+                if (_TextureStrength > 1e-4)
+                {
+                    // 贴图粗糙度只做微调：湿面整体仍要很光滑，否则反射变糊、失去"水面"感
+                    float rTex = SampleRoughnessTriplanar(P, triW);
+                    roughness = lerp(roughness, roughness * (0.70 + 0.60 * rTex), _TextureStrength * 0.75);
+                }
                 float fresnel = 0.04 + 0.96 * pow(1.0 - NdotV, 5.0);
 
                 // -------------------------------------------------------

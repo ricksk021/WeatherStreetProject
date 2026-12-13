@@ -1,0 +1,8 @@
+素材名 | 作者 | 来源URL | 授权
+Asphalt 031 (1K JPG) | ambientCG.com | https://ambientcg.com/view?id=Asphalt031 | CC0
+Concrete 034 (1K JPG) | ambientCG.com | https://ambientcg.com/view?id=Concrete034 | CC0
+
+说明：
+- 两个 zip 里只保留了 Color / NormalGL / Roughness 三张（Displacement、AO 等未采用，已删除）。
+- 来源包体积：Asphalt031_1K-JPG 8.3 MB、Concrete034_1K-JPG 3.5 MB；入库的三张合计约 4.9 MB。
+- CC0 允许商业使用与再分发，无需署名；此处署名是团队自律（§8.2）。
