@@ -173,6 +173,11 @@ namespace WeatherStreet.EditorTools
             };
             StreetGenerator.Build(root.transform, streetSettings, streetMaterials);
 
+            // ================= 全息广告（2.6）=================
+            // 计划书 §5.2.7 / §10：全息 ≤ 2 个，用 ZWrite On + AlphaClip 做伪透明，且不投影。
+            HoloSignSetup.BuildInto(root.transform, roadWidth * 0.5f,
+                                    -streetLength * 0.15f, streetLength * 0.18f);
+
             // ================= 太阳 =================
             var sunGO = new GameObject("Sun");
             var sun = sunGO.AddComponent<Light>();

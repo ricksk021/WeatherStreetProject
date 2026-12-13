@@ -1,5 +1,34 @@
 %YAML 1.1
 %TAG !u! tag:unity3d.com,2011:
+--- !u!114 &-5194674135421685666
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 799319edd0118e3499c54231ac394732, type: 3}
+  m_Name: StylizedPostFeature
+  m_EditorClassIdentifier: 
+  m_Active: 1
+  postShader: {fileID: 4800000, guid: 752faea009426ba4a963ffda37ff4b91, type: 3}
+  enable: 1
+  tonemap: 0
+  lutBlend: 0.8
+  grade:
+    exposure: 0
+    contrast: 0.06
+    saturation: 0.1
+    lift: 0.04
+    shadowsTeal: 0.16
+    highlightsWarm: 0.12
+  chroma: 0.12
+  grain: 0.02
+  vignette: 0.28
+  vignetteStart: 0.45
+  renderPassEvent: 600
 --- !u!114 &-3551984290596254386
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -72,6 +101,7 @@ MonoBehaviour:
   - {fileID: -1878332245247344467}
   - {fileID: -3551984290596254386}
   - {fileID: 5316320212832844723}
+  - {fileID: -5194674135421685666}
   m_RendererFeatureMap: adc0de57c6d2eee5d0c1acda83cb23eab37b2106115dc749
   m_UseNativeRenderPass: 0
   postProcessData: {fileID: 11400000, guid: 41439944d30ece34e96484bdb6645b55, type: 2}
