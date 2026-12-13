@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using WeatherStreet.Core;
 using WeatherStreet.Rendering;
 using WeatherStreet.Weather;
@@ -21,6 +22,8 @@ namespace WeatherStreet.Debugging
     {
         public WeatherController controller;
         public PlanarReflectionRenderer reflection;
+        [Tooltip("风格化后处理（2.3/2.4）。留空则运行时自动从 URP Renderer Data 上查找")]
+        public StylizedPostFeature post;
         public bool visible = false;
         [Tooltip("面板宽度")]
         public float width = 360f;
@@ -32,6 +35,26 @@ namespace WeatherStreet.Debugging
         {
             if (controller == null) controller = FindObjectOfType<WeatherController>();
             if (reflection == null) reflection = FindObjectOfType<PlanarReflectionRenderer>();
+            if (post == null) post = FindRendererFeature<StylizedPostFeature>();
+        }
+
+        /// <summary>
+        /// Renderer Feature 挂在 URP Renderer Data 资产上，不在场景里，FindObjectOfType 找不到；
+        /// 这里扫一遍已加载的 Renderer Data，再翻它公开的 rendererFeatures 列表（不用反射）。
+        /// </summary>
+        public static T FindRendererFeature<T>() where T : ScriptableRendererFeature
+        {
+            var datas = Resources.FindObjectsOfTypeAll<ScriptableRendererData>();
+            for (int i = 0; i < datas.Length; i++)
+            {
+                var data = datas[i];
+                if (data == null || data.rendererFeatures == null) continue;
+                for (int j = 0; j < data.rendererFeatures.Count; j++)
+                {
+                    if (data.rendererFeatures[j] is T feature) return feature;
+                }
+            }
+            return null;
         }
 
         void Update()
@@ -106,6 +129,42 @@ namespace WeatherStreet.Debugging
 
             GUILayout.Space(8f);
 
+            // ---------------- 风格化后处理（2.3 + 2.4）----------------
+            GUILayout.Label("<b>风格化后处理（2.3 LUT / 2.4 色差·颗粒·暗角）</b>", RichLabel());
+            if (post == null) post = FindRendererFeature<StylizedPostFeature>();
+            if (post == null)
+            {
+                GUILayout.Label("（没找到 StylizedPostFeature：Tools > WeatherStreet > ③ 安装）", GUI.skin.label);
+            }
+            else
+            {
+                bool postOn = post.enable;
+                bool newPostOn = GUILayout.Toggle(postOn, " 启用（消融开关）");
+                if (newPostOn != postOn) post.enable = newPostOn;
+
+                post.tonemap = Slider("色调映射 ACES tonemap", post.tonemap);
+                post.lutBlend = Slider("LUT 混合 lutBlend", post.lutBlend);
+                post.grade.contrast = SliderRange("  对比 contrast", post.grade.contrast, -0.5f, 0.5f);
+                post.grade.saturation = SliderRange("  饱和 saturation", post.grade.saturation, -0.6f, 0.6f);
+                post.grade.exposure = SliderRange("  曝光 exposure (EV)", post.grade.exposure, -1f, 1f);
+                post.grade.lift = SliderRange("  抬暗部 lift", post.grade.lift, -0.2f, 0.5f);
+                post.grade.shadowsTeal = SliderRange("  暗部偏青 shadowsTeal", post.grade.shadowsTeal, -0.5f, 1f);
+                post.grade.highlightsWarm = SliderRange("  高光偏暖 highlightsWarm", post.grade.highlightsWarm, -0.5f, 1f);
+                if (GUILayout.Button("LUT 参数归零（看直通 vs 调色）"))
+                {
+                    post.grade = new StylizedColorGrade.Params();
+                    post.lutBlend = 1f;
+                }
+
+                GUILayout.Label("<b>  2.4 单项（0 = 关闭）</b>", RichLabel());
+                post.chroma = SliderRange("  色差 chroma", post.chroma, 0f, 0.4f);
+                post.grain = SliderRange("  颗粒 grain", post.grain, 0f, 0.08f);
+                post.vignette = Slider("  暗角 vignette", post.vignette);
+                post.vignetteStart = Slider("  暗角起点 vignetteStart", post.vignetteStart);
+            }
+
+            GUILayout.Space(8f);
+
             // ---------------- 状态向量 ----------------
             GUILayout.Label("<b>状态向量（平滑过渡到这个值）</b>", RichLabel());
             target.rain = Slider("降雨强度 rain", target.rain);
@@ -156,6 +215,13 @@ namespace WeatherStreet.Debugging
         {
             GUILayout.Label($"{label} = {value:F2}", GUI.skin.label);
             return GUILayout.HorizontalSlider(value, 0f, 1f);
+        }
+
+        /// <summary>任意区间的滑杆（调色参数有正负、区间也不在 0~1）。</summary>
+        static float SliderRange(string label, float value, float min, float max)
+        {
+            GUILayout.Label($"{label} = {value:F2}", GUI.skin.label);
+            return Mathf.Clamp(GUILayout.HorizontalSlider(value, min, max), min, max);
         }
     }
 }

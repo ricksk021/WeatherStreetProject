@@ -318,8 +318,10 @@ namespace WeatherStreet.EditorTools
             var tonemapping = profile.Add<Tonemapping>(true);
             tonemapping.mode.Override(TonemappingMode.ACES);
 
+            // 暗角改由我们自己的 StylizedPostFeature 做（2.4），这里必须置 0：
+            // 我们的 pass 跑在 URP 后处理之后，两层暗角会叠成"四周发黑"。
             var vignette = profile.Add<Vignette>(true);
-            vignette.intensity.Override(0.26f);
+            vignette.intensity.Override(0f);
             vignette.smoothness.Override(0.45f);
 
             volume.profile = profile;
@@ -340,6 +342,10 @@ namespace WeatherStreet.EditorTools
 
             // ================= 雾 Renderer Feature =================
             TryInstallFogFeature();
+
+            // ================= 风格化后处理 Feature（2.3 LUT + 2.4 色差/颗粒/暗角）=================
+            // 装不上也不影响其它功能（只是少一层后处理），所以不阻断生成流程。
+            RendererFeatureInstaller.Ensure<StylizedPostFeature>();
 
             // ================= 保存 =================
             EditorSceneManager.MarkSceneDirty(scene);
