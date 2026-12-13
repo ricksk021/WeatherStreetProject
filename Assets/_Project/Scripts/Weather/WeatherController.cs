@@ -74,6 +74,18 @@ namespace WeatherStreet.Weather
 
         void Awake()
         {
+            // 天空材质是**共享资产**（Assets/_Project/Materials/M_Sky.mat）。
+            // 每帧往它上面写颜色，Unity 会在播放结束/保存时把运行状态写回资产 ——
+            // 表现为"仓库里的天空默认值随最后一次 Play 变化"，换机器打开就和截图不一样。
+            // 所以启动时克隆一份实例，之后只写这份实例（HideFlags.DontSave：不参与保存/打包）。
+            var sharedSky = RenderSettings.skybox;
+            if (sharedSky != null)
+            {
+                var skyInstance = new Material(sharedSky) { name = sharedSky.name + " (Runtime)" };
+                skyInstance.hideFlags = HideFlags.DontSave;
+                RenderSettings.skybox = skyInstance;
+            }
+
             if (presets == null || presets.Length == 0)
                 presets = WeatherPresets.CreateDefault();
 

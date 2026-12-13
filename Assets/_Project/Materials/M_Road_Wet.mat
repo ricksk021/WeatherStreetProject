@@ -22,7 +22,19 @@ Material:
   m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
-    m_TexEnvs: []
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: 187889fd0ae51b242bf138791afafeb6, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _NormalMap:
+        m_Texture: {fileID: 2800000, guid: 16d7c45784a863946a91737cce5d9352, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RoughnessMap:
+        m_Texture: {fileID: 2800000, guid: 3d3ef691f16cd714d98a3b9afd6adbd3, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _DetailScale: 6
@@ -41,6 +53,9 @@ Material:
     - _SmoothnessDry: 0.1
     - _SmoothnessWet: 0.94
     - _SpecularIntensity: 1.6
+    - _TextureStrength: 1
+    - _TextureTint: 2.1231422
+    - _Tiling: 3.5
     - _WetDarken: 0.62
     m_Colors:
     - _BaseColor: {r: 0.095, g: 0.095, b: 0.105, a: 1}

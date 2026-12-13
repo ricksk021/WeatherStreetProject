@@ -108,9 +108,11 @@ namespace WeatherStreet.Rendering
             UpdateReflectionCamera();
 
             // 映到天空的那部分地面像素，镜像相机里没有几何（被斜裁剪掉了），
-            // 用当前天气的环境天空色兜底 —— 否则会混出一片纯黑，地面像被"切成一条带"。
+            // 必须用**雾色**兜底（计划书 §5.2.7 的原话）。
+            // 曾经用的是 ambientSky —— 那是环境光的颜色，夜里接近纯黑，
+            // 结果低头看地面时会出现"中间一个黑圆洞、边缘一圈亮边"（黑=清屏色，亮=UV 越界退回的天空色）。
             if (weather != null)
-                m_ReflectionCamera.backgroundColor = weather.Derived.ambientSky;
+                m_ReflectionCamera.backgroundColor = weather.Derived.fogColor;
 
             m_ReflectionCamera.targetTexture = m_Texture;
 

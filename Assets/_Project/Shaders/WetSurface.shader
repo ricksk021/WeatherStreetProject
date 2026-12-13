@@ -23,7 +23,7 @@ Shader "WeatherStreet/WetSurface"
         _NormalMap ("法线贴图（triplanar）", 2D) = "bump" {}
         _RoughnessMap ("粗糙度贴图", 2D) = "white" {}
         _Tiling ("贴图尺寸（米 / 一张贴图）", Float) = 4
-        _TextureStrength ("贴图强度（0 = 纯程序化）", Range(0, 1)) = 1
+        _TextureStrength ("贴图强度（0 = 纯程序化；默认 0，跑 ⑥ 才置 1）", Range(0, 1)) = 0
         _TextureTint ("贴图亮度归一（1/贴图均值）", Float) = 2.12
 
         [Header(Detail)]
@@ -46,6 +46,7 @@ Shader "WeatherStreet/WetSurface"
         _ReflectionStrength ("反射强度", Range(0, 2)) = 1
         _ReflectionDistort ("反射扰动", Range(0, 0.5)) = 0.03
         _ReflectionFlipY ("反射上下翻转（0/1，出问题时改）", Range(0, 1)) = 0
+        _ReflectionMinFresnel ("最小反射率（低头看地面也要有反射）", Range(0, 0.5)) = 0.10
     }
 
     SubShader
@@ -101,6 +102,7 @@ Shader "WeatherStreet/WetSurface"
                 float  _ReflectionStrength;
                 float  _ReflectionDistort;
                 float  _ReflectionFlipY;
+                float  _ReflectionMinFresnel;
             CBUFFER_END
 
             // ---- 天气全局量（WeatherController 每帧推送）----
@@ -109,6 +111,7 @@ Shader "WeatherStreet/WetSurface"
             float  _WeatherRain;
             float4 _WeatherAmbientSky;
             float4 _WeatherAmbientGround;
+            float4 _WeatherFogColor;      // 反射兜底色用雾色（§5.2.7）：ambientSky 夜里接近黑，会留下黑洞
 
             // ---- 平面反射（PlanarReflectionRenderer 每帧推送）----
             TEXTURE2D(_PlanarReflectionTex);
@@ -358,7 +361,11 @@ Shader "WeatherStreet/WetSurface"
                                       N.y * 0.5 + 0.5) * albedo;
 
                 float3 R = reflect(-V, N);
-                float3 skyRefl = lerp(_WeatherAmbientGround.rgb, _WeatherAmbientSky.rgb,
+                // 兜底环境色用"雾色"而不是 ambientSky：
+                // ambientSky 是环境光的颜色，夜里只有 0.0x，拿它当反射的天空 =
+                // 地面上一大块近黑（屏幕上的"黑洞"就是这么来的）。
+                // 雾色就是这个场景里"远处天空/霾"的观感色，用它兜底才和画面一致。
+                float3 skyRefl = lerp(_WeatherAmbientGround.rgb, _WeatherFogColor.rgb,
                                       saturate(R.y * 0.5 + 0.5));
 
                 // -------------------------------------------------------
@@ -390,7 +397,10 @@ Shader "WeatherStreet/WetSurface"
                     envColor = lerp(skyRefl, reflColor, reflBlend * valid);
                 }
 
-                float3 envSpec = envColor * fresnel * smoothness * (0.4 + 1.6 * wet);
+                // 菲涅尔在正对视线时只有 4%（物理上没错），但"湿地面是最好的第二个屏幕"（§5.2 V3），
+                // 低头看脚下也该看到反射。所以给环境反射一个下限，只影响环境项，不碰直射高光。
+                float envFresnel = max(fresnel, _ReflectionMinFresnel);
+                float3 envSpec = envColor * envFresnel * smoothness * (0.4 + 1.6 * wet);
 
                 // 霓虹夜景：湿地面会把洋红色溅得到处都是（真实城市夜雨的观感）
                 // 有真实反射时减弱，避免和反射里的霓虹重复计一次

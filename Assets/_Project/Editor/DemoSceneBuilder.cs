@@ -424,6 +424,9 @@ namespace WeatherStreet.EditorTools
             mat.SetFloat("_ReflectionStrength", 1f);
             mat.SetFloat("_ReflectionDistort", 0.03f);
             mat.SetFloat("_ReflectionFlipY", 0f);
+            // 贴图强度默认 0：没接入贴图（没跑 ⑥）时保持纯程序化观感。
+            // 接入贴图的 ⑥ / TextureSetSetup.ApplyToMaterials 会把它设成 1。
+            mat.SetFloat("_TextureStrength", 0f);
             EditorUtility.SetDirty(mat);
             return mat;
         }
