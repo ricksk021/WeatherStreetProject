@@ -53,20 +53,19 @@ namespace WeatherStreet.EditorTools
             string texPath = $"{TextureFolder}/Sign_{suffix}_{ColorKeys[colorIndex]}.png";
             string matPath = $"{MaterialFolder}/M_Sign_{ColorKeys[colorIndex]}_{suffix}.mat";
 
-            // ---- 贴图：不存在就用固定 seed 生成（同一颜色同版式永远同一张，重建结果一致）----
+            // ---- 贴图：**每次调用都重生** ----
+            // 只做"不存在才生成"的话，改完 ProceduralSignTexture 之后旧 PNG 会一直留在工程里，
+            // 表现为"代码改了、画面没变"（这个项目已经踩过好几次类似的坑）。
+            // 贴图很小（横招 256x96、竖招 96x256），重生成+重导入的代价可以忽略。
+            EnsureFolder(TextureFolder);
+            int w = vertical ? 96 : 256;
+            int h = vertical ? 256 : 96;
+            int seed = 20241213 + colorIndex * 977 + (vertical ? 131 : 17);
+            var generated = ProceduralSignTexture.Build(w, h, Colors[colorIndex], seed, vertical);
+            File.WriteAllBytes(texPath, generated.EncodeToPNG());
+            Object.DestroyImmediate(generated);
+            AssetDatabase.ImportAsset(texPath, ImportAssetOptions.ForceUpdate);
             var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
-            if (tex == null)
-            {
-                EnsureFolder(TextureFolder);
-                int w = vertical ? 96 : 256;
-                int h = vertical ? 256 : 96;
-                int seed = 20241213 + colorIndex * 977 + (vertical ? 131 : 17);
-                var generated = ProceduralSignTexture.Build(w, h, Colors[colorIndex], seed, vertical);
-                File.WriteAllBytes(texPath, generated.EncodeToPNG());
-                Object.DestroyImmediate(generated);
-                AssetDatabase.ImportAsset(texPath, ImportAssetOptions.ForceUpdate);
-                tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
-            }
 
             // ---- 材质 ----
             var mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
@@ -80,7 +79,7 @@ namespace WeatherStreet.EditorTools
             // 参数显式写（改 shader 默认值不会更新已存在的材质）
             mat.SetTexture("_MainTex", tex);
             mat.SetColor("_BaseColor", Color.white);      // 颜色已经烘进贴图，这里不再二次染色
-            mat.SetFloat("_Intensity", 2.2f);
+            mat.SetFloat("_Intensity", 3.0f);   // 灯箱：底色 0.6 × 3.0 ≈ 1.8，字 ≈ 3.0，和原来霓虹整块 2.4 相当
             mat.SetFloat("_Flicker", 0.08f);
             mat.SetFloat("_Seed", 0.13f + colorIndex * 0.31f + (vertical ? 0.5f : 0f));
             EditorUtility.SetDirty(mat);
