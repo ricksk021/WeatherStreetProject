@@ -211,7 +211,6 @@ namespace WeatherStreet.Weather
             Shader.SetGlobalFloat("_WeatherFogInscatter", d.fogInscatter);
             Shader.SetGlobalColor("_WeatherFogColor", d.fogColor);
             Shader.SetGlobalFloat("_WeatherFogStrength", fogStrength);
-            Shader.SetGlobalFloat("_WeatherVapor", d.vaporDensity);
 
             // ---- 太阳 ----
             Shader.SetGlobalColor("_WeatherSunColor", d.sunColor);
