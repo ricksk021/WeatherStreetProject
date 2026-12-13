@@ -30,7 +30,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _Flicker: 0.08
-    - _Intensity: 2.2
+    - _Intensity: 3
     - _Seed: 1.25
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
