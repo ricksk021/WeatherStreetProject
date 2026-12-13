@@ -36,6 +36,9 @@ namespace WeatherStreet.EditorTools
         {
             public Material wall, wallAlt, metal, cornice;
             public Material neonPink, neonCyan, neonAmber;
+        // 2.5 招牌广告面板（程序化假文字，顺序与 PickNeon 的 0/1/2 一致：洋红/青/琥珀）。
+        // 没提供就自动退回 neon* 材质，所以老代码/老场景不会坏。
+        public Material[] signHorizontal, signVertical;
             public Material windowWarm, windowCool;
         }
 
@@ -274,7 +277,7 @@ namespace WeatherStreet.EditorTools
                         if (y + sh * 0.5f > top - 0.5f) continue;      // 这栋楼放不下了
                         AddBox(tower.transform, "SignV",
                                new Vector3(-side * (s.depth * 0.5f + 0.55f), y, oz),
-                               new Vector3(1.0f, sh, 0.85f), mat, false);
+                               new Vector3(1.0f, sh, 0.85f), PanelFor(m, mat, true), false);
                         vertBottom = y + sh * 0.5f + 0.9f;
                         stats.signs++;
                     }
@@ -283,7 +286,8 @@ namespace WeatherStreet.EditorTools
                         if (horizY > top - 1.2f) continue;
                         AddBox(tower.transform, "SignH",
                                new Vector3(-side * (s.depth * 0.5f + 0.16f), horizY, oz),
-                               new Vector3(0.3f, 1.1f, Mathf.Lerp(2f, 5f, (float)rng.NextDouble())), mat, false);
+                               new Vector3(0.3f, 1.1f, Mathf.Lerp(2f, 5f, (float)rng.NextDouble())),
+                               PanelFor(m, mat, false), false);
                         horizY += 1.6f;
                         stats.signs++;
                     }
@@ -294,7 +298,8 @@ namespace WeatherStreet.EditorTools
                     if (midY > Mathf.Min(25f, top - 1.5f)) continue;
                     AddBox(tower.transform, "SignMid",
                            new Vector3(-side * (s.depth * 0.5f + 0.30f), midY, oz * 0.6f),
-                           new Vector3(0.35f, 1.6f, Mathf.Lerp(3f, 7f, (float)rng.NextDouble())), mat, false);
+                           new Vector3(0.35f, 1.6f, Mathf.Lerp(3f, 7f, (float)rng.NextDouble())),
+                           PanelFor(m, mat, false), false);
                     midY += 2.4f;
                     stats.signs++;
                 }
@@ -304,7 +309,8 @@ namespace WeatherStreet.EditorTools
                     if (roofY < 0f) continue;
                     AddBox(tower.transform, "SignRoof",
                            new Vector3(-side * (s.depth * 0.5f + 0.25f), roofY, 0f),
-                           new Vector3(0.4f, 3.2f, Mathf.Min(w * 0.8f, 8f)), mat, false);
+                           new Vector3(0.4f, 3.2f, Mathf.Min(w * 0.8f, 8f)),
+                           PanelFor(m, mat, false), false);
                     roofY = -1f;
                     stats.signs++;
                 }
@@ -352,6 +358,20 @@ namespace WeatherStreet.EditorTools
 
             int n = Mathf.RoundToInt(density + (float)rng.NextDouble() * 0.8f);
             return Mathf.Clamp(n, 1, 6);
+        }
+
+        /// <summary>
+        /// 把"选中的霓虹色"映射到同色的广告面板材质（2.5）。
+        /// 没有提供面板材质时退回霓虹材质 —— 这样老场景/老调用方不会因为新字段为 null 而变黑。
+        /// </summary>
+        static Material PanelFor(Materials m, Material neon, bool vertical)
+        {
+            var set = vertical ? m.signVertical : m.signHorizontal;
+            if (set == null || set.Length < 3) return neon;
+            if (neon == m.neonPink) return set[0] != null ? set[0] : neon;
+            if (neon == m.neonCyan) return set[1] != null ? set[1] : neon;
+            if (neon == m.neonAmber) return set[2] != null ? set[2] : neon;
+            return neon;
         }
 
         static Material PickNeon(Materials m, System.Random rng, Material last)

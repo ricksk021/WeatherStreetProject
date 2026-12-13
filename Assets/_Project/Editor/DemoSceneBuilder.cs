@@ -170,6 +170,9 @@ namespace WeatherStreet.EditorTools
                 neonAmber = neonAmber,
                 windowWarm = windowWarm,
                 windowCool = windowCool,
+                // 2.5 招牌广告面板：程序化假文字，顺序与 PickNeon 的 0/1/2 一致（洋红/青/琥珀）
+                signHorizontal = SignageSetup.EnsureHorizontal(),
+                signVertical = SignageSetup.EnsureVertical(),
             };
             StreetGenerator.Build(root.transform, streetSettings, streetMaterials);
 
