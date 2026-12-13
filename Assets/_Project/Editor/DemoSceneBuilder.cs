@@ -180,6 +180,10 @@ namespace WeatherStreet.EditorTools
             };
             StreetGenerator.Build(root.transform, streetSettings, streetMaterials);
 
+            // ================= 远景剪影板（2.10 / §5.2.6 手段 B）=================
+            // 215 m 处两块弧形剪影：不受光、不写深度、不投影、不参与平面反射（Skyline 层）。
+            SkylineCardSetup.BuildInto(root.transform, streetLength * 0.5f + 170f);
+
             // ================= 全息广告（2.6）=================
             // 计划书 §5.2.7 / §10：全息 ≤ 2 个，用 ZWrite On + AlphaClip 做伪透明，且不投影。
             HoloSignSetup.BuildInto(root.transform, roadWidth * 0.5f,

@@ -1,3 +1,4 @@
+using System.IO;
 using UnityEngine;
 using UnityEngine.Rendering.Universal;
 using WeatherStreet.Core;
@@ -60,6 +61,22 @@ namespace WeatherStreet.Debugging
         void Update()
         {
             if (LegacyInput.TogglePanel) SetVisible(!visible);
+            if (LegacyInput.CaptureFrame) CaptureScreenshot();
+        }
+
+        /// <summary>
+        /// F9：把当前画面存成 PNG，用于 2.9 色板校准的**量化统计**。
+        /// 存到工程外的 F:\ComputerGraphicsProject\Captures（不进仓库、不会被 Unity 导入）。
+        /// 为什么要这个：色板占比（§4.3 的 70/15/6/6/3）靠肉眼估是估不准的，
+        /// 存成图再用脚本统计才有据可依。
+        /// </summary>
+        static void CaptureScreenshot()
+        {
+            string dir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../Captures"));
+            Directory.CreateDirectory(dir);
+            string file = Path.Combine(dir, $"frame_{System.DateTime.Now:yyyyMMdd_HHmmss}.png");
+            ScreenCapture.CaptureScreenshot(file);
+            Debug.Log($"[WeatherStreet] 已截图：{file}");
         }
 
         /// <summary>面板可见时释放鼠标（要拖滑杆），隐藏时重新锁定（第一人称要看视角）。</summary>
@@ -189,7 +206,7 @@ namespace WeatherStreet.Debugging
             GUILayout.Label($"雨粒子 {d.rainRate:F0} /s", GUI.skin.label);
 
             GUILayout.Space(8f);
-            GUILayout.Label("WASD 走 / 鼠标看 / Esc 锁鼠标 / F1 面板", GUI.skin.label);
+            GUILayout.Label("WASD 走 / 鼠标看 / Esc 锁鼠标 / F1 面板 / F9 截图（色彩校准用）", GUI.skin.label);
 
             GUILayout.EndScrollView();
             GUILayout.EndArea();

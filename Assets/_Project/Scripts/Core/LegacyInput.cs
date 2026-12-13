@@ -23,6 +23,8 @@ namespace WeatherStreet.Core
         public static bool LookHeld => Input.GetMouseButton(1);
         public static bool ToggleCursorLock => Input.GetKeyDown(KeyCode.Escape);
         public static bool TogglePanel => Input.GetKeyDown(KeyCode.F1);
+        /// <summary>F9：把当前画面存成 PNG，供色彩占比统计（2.9 色板校准用）</summary>
+        public static bool CaptureFrame => Input.GetKeyDown(KeyCode.F9);
 
         /// <summary>数字键 1..9。</summary>
         public static bool NumberKey(int index)
@@ -41,6 +43,7 @@ namespace WeatherStreet.Core
         public static bool LookHeld => false;
         public static bool ToggleCursorLock => false;
         public static bool TogglePanel => false;
+        public static bool CaptureFrame => false;
         public static bool NumberKey(int index) => false;
 
         static LegacyInput()

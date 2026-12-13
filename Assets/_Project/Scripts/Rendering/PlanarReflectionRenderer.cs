@@ -43,6 +43,9 @@ namespace WeatherStreet.Rendering
         RenderTexture m_Texture;
         int m_TexWidth, m_TexHeight;
         bool m_LoggedOnce;
+        /// <summary>与 TagManager 第 8 层 "Skyline" 对应（远景剪影板专用层）。</summary>
+        const int SkylineCardLayer = 8;
+
         Matrix4x4 m_IntendedView = Matrix4x4.identity;
         Matrix4x4 m_IntendedProj = Matrix4x4.identity;
 
@@ -89,6 +92,10 @@ namespace WeatherStreet.Rendering
             m_ReflectionCamera.useOcclusionCulling = false;
             m_ReflectionCamera.depth = -100f;
 
+            // 远景剪影板不参与反射（计划书 §10）：它放在 Skyline 层（TagManager 第 8 层），
+            // 这里从反射相机的剔除掩码里去掉该层，否则那块 215 m 远的板子会被"倒映"到湿地面里。
+            m_ReflectionCamera.cullingMask = ~(1 << SkylineCardLayer);
+
             var data = m_ReflectionCamera.GetUniversalAdditionalCameraData();
             data.renderPostProcessing = false;                       // 反射里不做后处理（省一半开销）
             data.antialiasing = AntialiasingMode.None;
@@ -104,6 +111,9 @@ namespace WeatherStreet.Rendering
 
             EnsureTexture();
             if (m_Texture == null) return;
+
+            // 每帧跟主相机同步剔除掩码，并始终排除 Skyline 层
+            m_ReflectionCamera.cullingMask = sourceCamera.cullingMask & ~(1 << SkylineCardLayer);
 
             UpdateReflectionCamera();
 
