@@ -64,6 +64,8 @@ Shader "WeatherStreet/WeatherFog"
             float4   _WeatherSunDir;
             float    _WeatherWind;
             float    _WeatherFlash;
+            float    _WeatherVapor;     // 贴地水汽在地面处的密度（1/m）
+            static const float kVaporHeight = 0.5;   // 尺度高度（§4.7：离地 0.5 m 以内那层）
 
             float _FogNoiseScale;
             float _FogNoiseStrength;
@@ -180,7 +182,23 @@ Shader "WeatherStreet/WeatherFog"
                     tau = rhoAtCamera * (1.0 - exp(-b * dy)) * effectiveDist / (b * dy);
 
                 tau = max(tau, 0.0);
-                float transmittance = exp(-tau);
+
+                // ---------------- 贴地水汽（§4.7：雨后离地 0.5 m 内一层极薄的雾）----------------
+                // 和上面完全同一个 Beer-Lambert 解析积分，只是把尺度高度换成 kVaporHeight，
+                // 并且密度以地面 y=0 为基准。噪声用更细的频率（薄层里的团块更碎）。
+                float bv = 1.0 / max(kVaporHeight, 0.05);
+                float2 vaporUV = noiseUV * 3.7 + 11.0;
+                float vaporNoise = lerp(1.0, 0.45 + 1.1 * Fbm(vaporUV), _FogNoiseStrength);
+                float vaporBase = _WeatherVapor * _WeatherFogStrength * vaporNoise;
+                float rhoVapor = vaporBase * exp(-bv * max(y0, 0.0));
+                float tauVapor;
+                if (abs(dy) < 0.01)
+                    tauVapor = rhoVapor * effectiveDist;
+                else
+                    tauVapor = rhoVapor * (1.0 - exp(-bv * dy)) * effectiveDist / (bv * dy);
+                tauVapor = max(tauVapor, 0.0);
+
+                float transmittance = exp(-(tau + tauVapor));
                 float alpha = saturate(1.0 - transmittance);
 
                 // ---------------- 散射：视线越靠近太阳越亮 ----------------
@@ -191,8 +209,15 @@ Shader "WeatherStreet/WeatherFog"
                               + _WeatherSunColor.rgb * (0.65 * scatter)
                               + float3(0.9, 0.93, 1.0) * (_WeatherFlash * 0.6); // 闪电照亮雾体
 
+                // 水汽层更亮一点（离镜头近、被地面反射的霓虹照亮得更足）
+                float3 vaporLit = fogLit * 1.25;
+
+                // 两种介质按各自的消光量加权：谁贡献的 alpha 多，颜色就更偏谁
+                float tauAll = max(tau + tauVapor, 1e-4);
+                float3 inColor = (fogLit * tau + vaporLit * tauVapor) / tauAll;
+
                 // 预乘 alpha（配合 Blend One OneMinusSrcAlpha）
-                return half4(fogLit * alpha, alpha);
+                return half4(inColor * alpha, alpha);
             }
             ENDHLSL
         }

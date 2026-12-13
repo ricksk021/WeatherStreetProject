@@ -185,6 +185,7 @@ namespace WeatherStreet.Debugging
             GUILayout.Label("<b>派生量（只读）</b>", RichLabel());
             GUILayout.Label($"日因子 {d.dayFactor:F2}   曝光 {d.postExposure:F2} EV", GUI.skin.label);
             GUILayout.Label($"雾密度 {d.fogDensity * 1000f:F1} ×1e-3 /m   高度衰减 {d.fogFalloff:F3}", GUI.skin.label);
+            GUILayout.Label($"贴地水汽 {d.vaporDensity * 1000f:F0} ×1e-3 /m（离地 0.5 m，雨停后最浓）", GUI.skin.label);
             GUILayout.Label($"湿面粗糙度 {1f - d.smoothnessWet:F2}   反照率 ×{d.albedoDarken:F2}", GUI.skin.label);
             GUILayout.Label($"雨粒子 {d.rainRate:F0} /s", GUI.skin.label);
 

@@ -30,6 +30,12 @@ namespace WeatherStreet.Weather
         public float fogInscatter;
         public Color fogColor;
 
+        /// <summary>
+        /// 贴地水汽：地面处（y=0）的密度（1/m），尺度高度固定 0.5 m（§4.7）。
+        /// 雨停之后地面还在蒸发，所以它比雾更依赖 wetness、并且下雨时要收敛（雨会打散水汽层）。
+        /// </summary>
+        public float vaporDensity;
+
         public float wetness;
         public float smoothnessWet;
         public float albedoDarken;
@@ -102,6 +108,12 @@ namespace WeatherStreet.Weather
             Color fogNight = new Color(0.030f, 0.038f, 0.060f) + neonSpill;
             Color fogDay = new Color(0.60f, 0.64f, 0.70f);
             d.fogColor = Color.Lerp(fogNight, fogDay, day);
+
+            // 贴地水汽（§4.7）：湿地面蒸发出来的、离地 0.5 m 内的那一层。
+            // 峰值 0.35/m 对应视线穿过整层约 tau≈0.18（薄雾级），正下雨时被雨打散、只剩 40%。
+            float wetnessForVapor = Mathf.Clamp01(s.wetness);
+            float rainScatter = Mathf.Lerp(1f, 0.4f, Mathf.Clamp01(s.rain));
+            d.vaporDensity = 0.35f * wetnessForVapor * rainScatter * Mathf.Lerp(1f, 0.65f, day);
 
             // ---------------------------------------------------------------
             // 5. 湿面：孔隙材质的吸水变暗（Jensen 1999 的简化版）+
